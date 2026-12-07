@@ -1,19 +1,23 @@
-# cowork-sync
+**English** | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Deutsch](README.de.md)
+
+# commonhold
+
+> commonhold is the product name; the Claude Code plugin is still installed and invoked as `cowork-sync` (`/cowork-sync:cowork ...`). A full rename of the plugin identifier, commands and paths comes in a later release.
 
 Website: [kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
 
-cowork-sync is a Claude Code plugin that keeps the working tree of one git
+commonhold is a Claude Code plugin that keeps the working tree of one git
 branch in sync between several clones, in real time. Each teammate works on
 their own PC, in their own clone, with their own Claude Code session. When
 someone saves a file, the change reaches everyone else's working tree. The only
 transport is the project's own git remote. There is no server.
 
-cowork-sync is a personal source-available project. It is not affiliated with,
+commonhold is a personal source-available project. It is not affiliated with,
 sponsored by or endorsed by any company or employer. It is licensed under
 FSL-1.1-ALv2 (see [LICENSE.md](LICENSE.md)), and contributions need the CLA
 described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Status: v0.1.0-preview
+## Status: v0.2.0-preview
 
 This is an early preview, not a finished product. What works now: the sync
 engine. One background process (the daemon) per clone picks up saved edits,
@@ -40,7 +44,7 @@ recording, highlight reel). Use the preview on a test repository only.
 - A **private** git remote that accepts custom refs (`refs/cowork/*`) and
   enforces `--force-with-lease`. GitHub does both. Start probes the host and
   refuses one that does not.
-- Credentials from a git credential helper. cowork-sync turns git's prompts
+- Credentials from a git credential helper. commonhold turns git's prompts
   off, so a missing credential gives a clear refusal instead of a hang.
 
 ## Install
@@ -139,7 +143,7 @@ state) and `log/daemon-0.jsonl` (the daemon log).
 
 ## Safety notes
 
-- cowork-sync writes into your working tree, and so do your teammates' edits.
+- commonhold writes into your working tree, and so do your teammates' edits.
   Try it on a test repository first, and back up anything you care about.
 - Use a **private** remote only. Everything you save in a synced clone is
   pushed to `refs/cowork/*`, and anyone who can read the repository can fetch
@@ -149,13 +153,20 @@ state) and `log/daemon-0.jsonl` (the daemon log).
   scanned for secrets yet, so do not put secrets into synced files.
 - Files over 1 MiB are not shared when new, and files of 50 MiB or more never
   sync live.
+- An editor buffer you opened **before you joined** and save after the join,
+  a Claude `/rewind` ("Restore code") to a checkpoint from before your join,
+  or any other restore of a whole file from before your join, can undo rows
+  your teammates wrote, without a warning (known gap J-PROV, open until the
+  journal covers the range your join brought in). After you join, reload
+  files you had open before you save them, and do not restore whole files
+  from checkpoints older than your join.
 - Stopping sync or uninstalling the plugin leaves the custom refs on the
   remote. After every PC has stopped, you can delete them by hand, for example
   `git push origin --delete refs/cowork/main/board refs/cowork/main/code`.
 
 ## Licence
 
-cowork-sync is released under the Functional Source License 1.1 with the
+commonhold is released under the Functional Source License 1.1 with the
 Apache License 2.0 as its future licence (FSL-1.1-ALv2,
 [LICENSE.md](LICENSE.md)). In short: you may use, copy, change and share it
 for any purpose except a competing use, which means offering it, or something

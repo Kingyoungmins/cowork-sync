@@ -6,32 +6,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 preview versions carry a `-preview` suffix.
 
-## [0.1.1-preview] - 2026-10-10
+## [Unreleased]
 
-Fixes for the test suite on GitHub's Linux, macOS and Windows runners, and three
-small product changes. Still a preview: use it on a test repository only.
+## [0.2.0-preview] - 2026-12-04
 
-### Changed
+The product is now called commonhold. The plugin is still installed and invoked
+as `cowork-sync` (`/cowork-sync:cowork ...`); a full rename comes later. Use it
+on a test repository only.
 
-- `view` on Windows: the data-folder owner check calls its PowerShell cmdlets by
-  their full module names (so a same-named cmdlet elsewhere cannot stand in), and the CLI waits
-  up to 15 seconds for the viewer to report ready on Windows (5 seconds on Linux
-  and macOS).
-- Refusal hints no longer glue a comma to a git command you would copy: they say
-  `<command> — then: <next step>`.
+### Added
+
+- Holds and change-sets: a change that would silently undo a teammate's work is
+  held for you to confirm instead of being published.
+- Regions and claims (code-unit claims, the publish gate and the edit check) in
+  the engine, with many fixes from a full review of the November work.
 
 ### Fixed
 
-- Test suite on hosted runners: viewer tests now use the plugin's own version;
-  fresh clones settle before a test starts sync; the POSIX owner-probe fake and a
-  test commit's git identity match real machines; on Node 20 the test launcher
-  gives each test file its own time budget and keeps test output on macOS.
+- The `START_REFUSED_CUSTOM_REFS` refusal no longer tells you to set
+  `host.fallbackNamespace` in `.cowork/config.json`: this preview does not read
+  that key, so setting it changed nothing.
+- Windows: a board commit with many claimed paths no longer stops the fold on
+  Windows peers (command-line length).
 
 ### Known limitations
 
-- Starting sync within a fraction of a second after a fresh checkout can be
-  refused as local work on a fast machine; start it again a moment later.
-
+- Claude Code session integration (hooks and MCP tools) is not enabled in this
+  preview; Claude's edits sync like any other saved file.
+- A plain editor save that changes a line a teammate added recently is held as a
+  possible revert until you confirm it (by design).
+- When two people change the same line at once, the later version is kept as a
+  conflict record and both disks show the earlier one; one peer's bookkeeping can
+  stay one board behind until the next change.
+- A host that refuses pushes to `refs/cowork/*` cannot be used: there is no
+  fallback namespace yet.
+- The viewer does not yet re-scan the teammate text it shows for secrets, and
+  the CLI does not yet check `dist/viz.js` against `dist/SHA256SUMS`.
 ## [0.1.0-preview] - 2026-10-09
 
 The first preview. It contains the sync engine and the core of the read-only
@@ -85,5 +95,5 @@ viewer. Use it on a test repository only.
 - The real test against GitHub runs both clones' engines in one process. A run
   of the daemon on two separate machines against GitHub is still to do.
 
-[0.1.1-preview]: https://github.com/Kingyoungmins/cowork-sync/releases/tag/v0.1.1-preview
+[0.2.0-preview]: https://github.com/Kingyoungmins/cowork-sync/releases/tag/v0.2.0-preview
 [0.1.0-preview]: https://github.com/Kingyoungmins/cowork-sync/releases/tag/v0.1.0-preview

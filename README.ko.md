@@ -1,4 +1,6 @@
-# cowork-sync
+[English](README.md) | **한국어** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Deutsch](README.de.md)
+
+# commonhold
 
 웹사이트: [kingyoungmins.github.io/cowork-sync/ko](https://kingyoungmins.github.io/cowork-sync/ko/)
 
@@ -13,7 +15,7 @@ cowork-sync는 소스 공개형(source-available) 개인 프로젝트입니다. 
 ([LICENSE.md](LICENSE.md) 참고), 기여하려면 [CONTRIBUTING.md](CONTRIBUTING.md)에
 설명된 CLA가 필요합니다.
 
-## 상태: v0.1.0-preview
+## 상태: v0.2.0-preview
 
 초기 미리보기 버전이며 완성된 제품이 아닙니다. 지금 동작하는 것은 동기화
 엔진입니다. 클론마다 백그라운드 프로세스(데몬) 하나가 저장된 수정 내용을 감지해
@@ -152,6 +154,12 @@ claude plugin install cowork-sync@cowork-sync
   검사는 아직 없으므로, 동기화되는 파일에 비밀 정보를 넣지 마세요.
 - 1 MiB를 넘는 새 파일은 공유되지 않고, 50 MiB 이상인 파일은 실시간으로 동기화되지
   않습니다.
+- 내가 **참여하기 전에** 열어 둔 편집기 버퍼를 참여한 뒤에 저장하거나, Claude
+  `/rewind` ("Restore code")로 내가 참여하기 전의 체크포인트로 되돌리거나, 참여
+  전의 파일 전체를 다른 방법으로 복원하면, 팀원이 쓴 줄이 경고 없이 되돌려질 수
+  있습니다(알려진 문제 J-PROV, 내 참여로 들어온 범위를 저널이 다룰 때까지
+  남아 있습니다). 참여한 뒤에는 그 전부터 열어 둔 파일을 다시 불러온 다음
+  저장하고, 참여보다 오래된 체크포인트에서 파일 전체를 복원하지 마세요.
 - 동기화를 멈추거나 플러그인을 지워도 원격 저장소의 사용자 지정 ref는 남습니다.
   모든 PC가 멈춘 뒤에 직접 지울 수 있습니다. 예:
   `git push origin --delete refs/cowork/main/board refs/cowork/main/code`.

@@ -83,7 +83,7 @@ test("T-VIZ-version (checkpoint): a checkpoint byte-equal to the viewer's fold r
 
   // A well-formed checkpoint that differs only in claim records (what a later plan's daemon writes) is a mismatch like any
   // other difference (12 §3.3.3: display-only): the viewer keeps its own fold, and the next frame folds from it.
-  const theirs: FoldState = { ...own, claims: { c1: { path: 'src/a.ts', seat: `${A}/${EA}/${'5'.repeat(32)}` } }, record_count: own.record_count + 1 };
+  const theirs: FoldState = { ...own, claims: { cb234567abcdefgh: { path: 'src/a.ts', anchor: A, base_blob: null, ranges: [[1, 2]], tombstones: [], granularity: 'block', label: { kind: '', qualname: '', simple: '', type: '', disc: '' }, regionSpec: 'rs-1', cs_id: `${A}/1`, holder: { peer: A, epoch: EA, seat: '5'.repeat(32), agent: 'main' }, op_id: `${A}/${EA}/1`, state: 'RELEASED', release_reason: 'explicit', terminal_height: 0 } }, record_count: own.record_count + 1 };
   const theirBytes = canonicalBytes(theirs as unknown as Json);
   assert.notEqual(parseFold(theirBytes), null);
   const claimsOnly = foldFrame(prev, at256(theirBytes), ZERO_PEER);

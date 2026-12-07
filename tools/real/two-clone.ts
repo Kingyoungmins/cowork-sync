@@ -34,7 +34,9 @@ import { fileURLToPath } from 'node:url';
 import { RemoteContentError } from '../../src/board/boardCommit.js';
 import { sanitizeUrl } from '../../src/daemon/run.js';
 import { liveCodeOf } from '../../src/engine/core.js';
-import { humanOnlyAttribution, PLAN2_REGION_SPEC, type EngineDeps } from '../../src/engine/deps.js';
+import { humanOnlyAttribution, noClaude, type EngineDeps } from '../../src/engine/deps.js';
+import { plan4Ports } from '../../src/claims/ports.js';
+import { plan3Ports } from '../../src/holds/ports.js';
 import { fpOk } from '../../src/engine/incident.js';
 import { DaemonLock, Engine, runLoop, type EngineInspection, type LoopHandle } from '../../src/engine/loop.js';
 import { testNamespace } from '../../src/engine/refs.js';
@@ -58,6 +60,7 @@ import type { Trace, TraceEvent } from '../../src/ports/trace.js';
 import { userinfoKind } from '../../src/sec/redact.js';
 import { PLUGIN_VERSION } from '../../src/version.js';
 import { makeTempRoot } from '../../test/helpers/tmp.js';
+import { testRegionDeps } from '../../test/helpers/regionDeps.js';
 
 export interface TwoCloneReport { runId: string; branch: string; scenarios: Array<{ name: string; ok: boolean; detail: string }>; converged: boolean; ffHistory: boolean; pushes: number; k4Records: number; elapsedS: number; }
 export interface TwoCloneOptions {
@@ -574,14 +577,18 @@ export async function twoCloneRun(opts: TwoCloneOptions): Promise<TwoCloneReport
           if (ev.kind === 'fetch' && ev.ok && ev.board !== null) p.tips.push(ev.board);
         },
       };
+      const regions = await testRegionDeps({ clock: realClock });   // Plan 4 Task 5 (R4-36): the test region module (real clock)
       const deps: EngineDeps = {
         ports: { clock: realClock, random: realRandom, scheduler: realScheduler(realClock), fs: realFs, git: harnessRunner(join(coworkDir, 'empty-hooks'), env) },
-        trace, log: fileLog(realFs, realClock, join(coworkDir, 'log', 'daemon-0.jsonl')), lease: alwaysLeased, attribution: humanOnlyAttribution,
+        trace, log: fileLog(realFs, realClock, join(coworkDir, 'log', 'daemon-0.jsonl')), lease: alwaysLeased, attribution: humanOnlyAttribution, claude: noClaude,
         heartbeatMs: machineMonoMs,
         paths: { workTree: p.dir, gitDir: join(p.dir, '.git'), coworkDir },
         branch, namespace: ns, url, display: `two-clone ${p.name}`,
         pluginVersion: PLUGIN_VERSION, pluginSha: createHash('sha256').update(`cowork-sync two-clone ${PLUGIN_VERSION}`, 'utf8').digest('hex'),
-        regionSpec: PLAN2_REGION_SPEC, platform: process.platform, testBuild: true, testMutants: new Set(),
+        regions,
+        regionSpec: regions.runtime.regionSpec, platform: process.platform, testBuild: true, testMutants: new Set(),   // the runtime's own (R4-55, X-111)
+        ...plan3Ports(),   // Plan 3 Task 10 (R3-03, R3-04, R3-07)
+        ...plan4Ports(regions.host),   // Plan 4 Task 16 (X-33): the real four — the one binding, after Plan 3's line
       };
       p.engine = await Engine.create(deps);
     }
@@ -648,11 +655,13 @@ export async function twoCloneRun(opts: TwoCloneOptions): Promise<TwoCloneReport
       return null;
     };
 
-    // (1) different files: A adds a.txt and shared.txt (LF), B adds b.txt (CRLF, stored LF by canon).
+    // (1) different files: A adds a.txt (LF), B adds b.txt (CRLF, stored LF by canon). shared.txt (sharedText(), LF) is
+    // already on the sandbox's default branch: the same-file scenarios edit lines that exist in the repository, as
+    // teammates do. A shared.txt created by one peer during the run would make every human save of its rows on the other
+    // peer a revert under HLD-27 / Algorithm D2 step 3 (a removed line the journal lists as added by another writer).
     const s1 = { [`${SCENARIO_DIR}/a.txt`]: 'a.txt written on A\n', [`${SCENARIO_DIR}/b.txt`]: 'b.txt written on B\n', [SHARED]: sharedText() };
     await scenario('different-files', async () => {
       await save(A, `${SCENARIO_DIR}/a.txt`, s1[`${SCENARIO_DIR}/a.txt`]!);
-      await save(A, SHARED, s1[SHARED]!);
       await save(B, `${SCENARIO_DIR}/b.txt`, 'b.txt written on B\r\n');
     }, none, (c) => expectFiles(s1)(c) ?? (k4Total() > 0 ? 'a K4 record appeared' : null), () => 'a.txt from A and b.txt from B on both disks');
 

@@ -63,6 +63,9 @@ test('T-VIZ-cli-modes (8a): pipe and slash start nothing and print UI_VIZ_TERMIN
       for (const [argv, cmd] of [
         [['--demo'], `node "${f.cli}" view --demo`],
         [['--no-open', '--demo'], `node "${f.cli}" view --no-open --demo`],
+        // G5: a bare view names this clone (--repo <cwd>), so the README's flow opens the live room; bare view never prints
+        // `view` alone, which the viewer always refuses with RF_VIZ_NO_ROOMS.
+        [[], `node "${f.cli}" view --repo "${f.root}"`],
         [['--repo', 'rel dir', '--repo', join(f.root, 'abs')], `node "${f.cli}" view --repo "${join(f.root, 'rel dir')}" --repo "${join(f.root, 'abs')}"`],
         [['--demo=x.jsonl'], `node "${f.cli}" view --demo="${join(f.root, 'x.jsonl')}"`],
       ] as const) {
@@ -256,7 +259,7 @@ test('T-VIZ-lints (UX-01): every string runView passes to out() and err() is a r
     add('tty open failure', view(f, ['--demo'], { opens: false }), 0, ['UI_VIZ_URL']);
     add('UNC repo', view(f, ['--repo', '\\\\server\\share']), 1, ['RF_VIZ_REPO_NOT_LIVE']);
     add('device demo', view(f, ['--demo=\\\\.\\pipe\\x']), 1, ['RF_VIZ_DEMO_INVALID']);
-    add('no data dir', view(f, ['--demo'], { env: {}, over: { home: 'relative home' } }), 1, ['RF_VIZ_START_FAILED']);
+    add('no data dir', view(f, ['--demo'], { env: { CLAUDE_PLUGIN_ROOT: '/home/me/.claude/plugins/cache/test-market/cowork-sync/0.6.0' }, over: { home: 'relative home' } }), 1, ['RF_VIZ_START_FAILED']);
     const failing: OwnerProbe = { posix: async () => null, euid: () => null, windows: async () => null };
     add('data dir fails', view(f, ['--demo'], { over: { ownerProbe: failing } }), 1, ['RF_VIZ_START_FAILED']);
     add('no git', view(f, ['--repo', f.root], { env: { CLAUDE_PLUGIN_DATA: f.dataDir, PATH: join(f.root, 'empty') } }), 1, ['START_TOOL_VERSION']);
@@ -390,7 +393,8 @@ test('cli.js view is dispatched; --version and the no-argument no-op are unchang
     assert.equal(piped.stderr, '');
     const slash = spawnSync(process.execPath, [join(dist, 'cli.js'), 'view'], { cwd: t.root, env: { ...env, CLAUDECODE: '1' }, encoding: 'utf8' });
     assert.equal(slash.status, 0);
-    assert.equal(slash.stdout, `${render('UI_VIZ_TERMINAL_ONLY', { cmd: `node "${join(dist, 'cli.js')}" view` }, 'slash', 'en')}\n`);
+    // G5: bare view prints --repo <cwd> so the printed command opens the live room (README's flow).
+    assert.equal(slash.stdout, `${render('UI_VIZ_TERMINAL_ONLY', { cmd: `node "${join(dist, 'cli.js')}" view --repo "${t.root}"` }, 'slash', 'en')}\n`);
     const json = cli('view', '--json');
     assert.equal(json.status, 1);
     assert.equal(json.stdout, '');

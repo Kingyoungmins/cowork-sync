@@ -3,7 +3,7 @@
 ## Supported versions
 
 Only the latest preview release gets security fixes. Today that is
-0.1.0-preview. Older previews are not patched; update to the latest one.
+0.2.0-preview. Older previews are not patched; update to the latest one.
 
 ## Reporting a problem
 

@@ -1,21 +1,23 @@
-# cowork-sync
+[English](README.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | **Deutsch**
+
+# commonhold
 
 Website (auf Englisch): [kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
 
-cowork-sync ist ein Claude-Code-Plugin, das das Arbeitsverzeichnis eines
+commonhold ist ein Claude-Code-Plugin, das das Arbeitsverzeichnis eines
 git-Branches zwischen mehreren Klonen in Echtzeit synchron hält. Jedes
 Teammitglied arbeitet an seinem eigenen PC, in seinem eigenen Klon und mit
 seiner eigenen Claude-Code-Sitzung. Wenn jemand eine Datei speichert, kommt die
 Änderung in den Arbeitsverzeichnissen aller anderen an. Der einzige
 Übertragungsweg ist das git-Remote des Projekts selbst. Es gibt keinen Server.
 
-cowork-sync ist ein persönliches Projekt mit einsehbarem Quellcode
+commonhold ist ein persönliches Projekt mit einsehbarem Quellcode
 (source-available). Es steht in keiner Verbindung zu einem Unternehmen oder
 Arbeitgeber und wird von keinem gesponsert oder empfohlen. Es steht unter der
 Lizenz FSL-1.1-ALv2 (siehe [LICENSE.md](LICENSE.md)), und für Beiträge ist die
 in [CONTRIBUTING.md](CONTRIBUTING.md) beschriebene CLA nötig.
 
-## Status: v0.1.0-preview
+## Status: v0.2.0-preview
 
 Dies ist eine frühe Vorschau, kein fertiges Produkt. Was jetzt funktioniert:
 die Synchronisations-Engine. Pro Klon läuft ein Hintergrundprozess (der
@@ -49,7 +51,7 @@ Nächstes kommt.
 - Ein **privates** git-Remote, das eigene Refs (`refs/cowork/*`) annimmt und
   `--force-with-lease` durchsetzt. GitHub kann beides. Der Start prüft den Host
   und verweigert einen, der das nicht kann.
-- Zugangsdaten von einem git-Credential-Helper. cowork-sync schaltet die
+- Zugangsdaten von einem git-Credential-Helper. commonhold schaltet die
   Abfragen von git ab, sodass fehlende Zugangsdaten zu einer klaren Ablehnung
   statt zu einem Hänger führen.
 
@@ -163,7 +165,7 @@ Jeder Klon legt seine eigenen Dateien unter `.git/cowork/` ab: `status.json`
 
 ## Sicherheitshinweise
 
-- cowork-sync schreibt in dein Arbeitsverzeichnis, und die Änderungen deiner
+- commonhold schreibt in dein Arbeitsverzeichnis, und die Änderungen deiner
   Teammitglieder ebenso. Probiere es zuerst an einem Test-Repository aus und
   sichere alles, was dir wichtig ist.
 - Verwende nur ein **privates** Remote. Alles, was du in einem
@@ -176,6 +178,15 @@ Jeder Klon legt seine eigenen Dateien unter `.git/cowork/` ab: `status.json`
   keine Geheimnisse in synchronisierten Dateien ab.
 - Dateien über 1 MiB werden, wenn sie neu sind, nicht geteilt, und Dateien ab
   50 MiB werden nie live synchronisiert.
+- Ein Editor-Puffer, den du **vor deinem Beitritt** geöffnet hast und nach dem
+  Beitritt speicherst, ein Claude `/rewind` ("Restore code") zu einem
+  Checkpoint von vor deinem Beitritt oder jede andere Wiederherstellung einer
+  ganzen Datei von vor deinem Beitritt kann Zeilen deiner Teammitglieder ohne
+  Warnung rückgängig machen (bekannte Lücke J-PROV, offen, bis das Journal den
+  Bereich abdeckt, den dein Beitritt mitgebracht hat). Lade nach dem Beitritt
+  Dateien, die du schon vorher offen hattest, neu, bevor du sie speicherst,
+  und stelle keine ganzen Dateien aus Checkpoints wieder her, die älter als
+  dein Beitritt sind.
 - Das Beenden der Synchronisation oder das Deinstallieren des Plugins lässt die
   eigenen Refs auf dem Remote zurück. Nachdem jeder PC gestoppt hat, kannst du
   sie von Hand löschen, zum Beispiel mit
@@ -183,7 +194,7 @@ Jeder Klon legt seine eigenen Dateien unter `.git/cowork/` ab: `status.json`
 
 ## Lizenz
 
-cowork-sync wird unter der Functional Source License 1.1 veröffentlicht, mit
+commonhold wird unter der Functional Source License 1.1 veröffentlicht, mit
 der Apache License 2.0 als künftiger Lizenz (FSL-1.1-ALv2,
 [LICENSE.md](LICENSE.md)). Kurz gesagt: Du darfst es für jeden Zweck nutzen,
 kopieren, ändern und weitergeben, außer für eine konkurrierende Nutzung. Das

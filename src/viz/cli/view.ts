@@ -136,6 +136,7 @@ function terminalCommand(env: CliEnv, flags: ViewFlags): string {
   if (flags.noOpen) words.push('--no-open');
   if (flags.demo === true) words.push('--demo');
   else if (typeof flags.demo === 'string') words.push(`--demo=${q(abs(flags.demo))}`);
+  else if (flags.repos.length === 0) words.push('--repo', q(env.cwd));   // G5: a bare view names this clone (the README's flow)
   for (const r of flags.repos) words.push('--repo', q(abs(r)));
   return words.join(' ');
 }

@@ -1,18 +1,20 @@
-# cowork-sync
+[English](README.md) | [한국어](README.ko.md) | **简体中文** | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Deutsch](README.de.md)
+
+# commonhold
 
 网站(英文):[kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
 
-cowork-sync 是一个 Claude Code 插件,可以让多个克隆之间实时同步同一个 git
+commonhold 是一个 Claude Code 插件,可以让多个克隆之间实时同步同一个 git
 分支的工作树。每位队友在自己的电脑上、自己的克隆里,使用自己的 Claude Code
 会话工作。有人保存文件后,这个改动会出现在其他所有人的工作树里。唯一的传输
 通道就是项目自己的 git 远程仓库,没有任何服务器。
 
-cowork-sync 是个人的源码可见(source-available)项目,与任何公司或雇主无关,
+commonhold 是个人的源码可见(source-available)项目,与任何公司或雇主无关,
 也没有得到任何公司或雇主的赞助或认可。它采用 FSL-1.1-ALv2 许可证
 (见 [LICENSE.md](LICENSE.md)),贡献者需要签署
 [CONTRIBUTING.md](CONTRIBUTING.md) 中说明的 CLA。
 
-## 状态:v0.1.0-preview
+## 状态:v0.2.0-preview
 
 这是早期预览版,不是成品。目前可用的是同步引擎:每个克隆运行一个后台进程
 (守护进程),它会获取你保存的改动并发布到远程仓库,同时把队友的改动写入你
@@ -36,7 +38,7 @@ cowork-sync 是个人的源码可见(source-available)项目,与任何公司或�
 - 一个**私有**的 git 远程仓库,需要接受自定义引用(`refs/cowork/*`)并强制
   执行 `--force-with-lease`。GitHub 两者都支持。启动时会探测远程主机,不满足
   条件就会拒绝。
-- 来自 git 凭据助手(credential helper)的凭据。cowork-sync 会关闭 git 的交
+- 来自 git 凭据助手(credential helper)的凭据。commonhold 会关闭 git 的交
   互提示,因此缺少凭据时会给出明确的拒绝信息,而不是卡住不动。
 
 ## 安装
@@ -126,7 +128,7 @@ claude plugin install cowork-sync@cowork-sync
 
 ## 安全说明
 
-- cowork-sync 会写入你的工作树,队友的编辑也会写入。请先在测试仓库上试用,
+- commonhold 会写入你的工作树,队友的编辑也会写入。请先在测试仓库上试用,
   并备份你在意的内容。
 - 只使用**私有**远程仓库。你在已同步的克隆中保存的所有内容都会被推送到
   `refs/cowork/*`,任何能读取该仓库的人都可以获取。预览版目前还不会检查远程
@@ -135,13 +137,18 @@ claude plugin install cowork-sync@cowork-sync
   `*credentials*` 等)不会被共享。目前不会扫描文件内容中的密钥,所以请不要把
   密钥放进被同步的文件。
 - 新建时超过 1 MiB 的文件不会被共享,50 MiB 或更大的文件永远不会实时同步。
+- 你在**加入之前**打开、加入之后才保存的编辑器缓冲区,用 Claude 的 `/rewind`
+  ("Restore code")回到你加入之前的检查点,或者用其他任何方式把整个文件恢复成
+  加入之前的内容,都可能在没有任何警告的情况下撤销队友写的行(已知问题
+  J-PROV,在日志覆盖你加入时带进来的范围之前一直存在)。加入之后,请先重新载入
+  加入前就已打开的文件再保存,并且不要从比你加入更早的检查点恢复整个文件。
 - 停止同步或卸载插件后,自定义引用仍会留在远程仓库上。所有电脑都停止之后,
   你可以手动删除它们,例如
   `git push origin --delete refs/cowork/main/board refs/cowork/main/code`。
 
 ## 许可证
 
-cowork-sync 以 Functional Source License 1.1 发布,并以 Apache License 2.0 作
+commonhold 以 Functional Source License 1.1 发布,并以 Apache License 2.0 作
 为其未来许可证(FSL-1.1-ALv2,[LICENSE.md](LICENSE.md))。简而言之:你可以出
 于任何目的使用、复制、修改和分享它,但竞争性用途除外,即把它或实质上功能相
 同的东西作为商业产品或服务提供给他人。内部使用、教育、研究,以及为被许可方

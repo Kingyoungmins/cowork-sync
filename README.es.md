@@ -1,20 +1,22 @@
-# cowork-sync
+[English](README.md) | [한국어](README.ko.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [Français](README.fr.md) | **Español** | [Deutsch](README.de.md)
+
+# commonhold
 
 Sitio web (en inglés): [kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
 
-cowork-sync es un plugin de Claude Code que mantiene sincronizado, en tiempo
+commonhold es un plugin de Claude Code que mantiene sincronizado, en tiempo
 real, el árbol de trabajo de una rama de git entre varios clones. Cada
 compañero trabaja en su propio PC, en su propio clone, con su propia sesión de
 Claude Code. Cuando alguien guarda un archivo, el cambio llega al árbol de
 trabajo de todos los demás. El único medio de transporte es el remoto git del
 propio proyecto. No hay ningún servidor.
 
-cowork-sync es un proyecto personal de código fuente disponible. No está
+commonhold es un proyecto personal de código fuente disponible. No está
 afiliado a ninguna empresa o empleador, ni patrocinado ni respaldado por ellos.
 Está licenciado bajo FSL-1.1-ALv2 (véase [LICENSE.md](LICENSE.md)), y las
 contribuciones requieren el CLA descrito en [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Estado: v0.1.0-preview
+## Estado: v0.2.0-preview
 
 Esta es una versión preliminar temprana, no un producto terminado. Lo que
 funciona ahora: el motor de sincronización. Un proceso en segundo plano (el
@@ -47,7 +49,7 @@ versión preliminar solo en un repositorio de prueba.
   haga cumplir `--force-with-lease`. GitHub hace ambas cosas. Start sondea el
   host y rechaza uno que no lo haga.
 - Credenciales de un asistente de credenciales de git (credential helper).
-  cowork-sync desactiva las solicitudes interactivas de git, así que si falta
+  commonhold desactiva las solicitudes interactivas de git, así que si falta
   una credencial recibirás un rechazo claro en lugar de un bloqueo.
 
 ## Instalación
@@ -156,7 +158,7 @@ estado actual) y `log/daemon-0.jsonl` (el registro del daemon).
 
 ## Notas de seguridad
 
-- cowork-sync escribe en tu árbol de trabajo, y también lo hacen las ediciones
+- commonhold escribe en tu árbol de trabajo, y también lo hacen las ediciones
   de tus compañeros. Pruébalo primero en un repositorio de prueba y haz copia
   de seguridad de lo que te importe.
 - Usa únicamente un remoto **privado**. Todo lo que guardes en un clone
@@ -169,6 +171,14 @@ estado actual) y `log/daemon-0.jsonl` (el registro del daemon).
   archivos sincronizados.
 - Los archivos de más de 1 MiB no se comparten cuando son nuevos, y los
   archivos de 50 MiB o más nunca se sincronizan en vivo.
+- Un búfer del editor que abriste **antes de unirte** y guardas después de
+  unirte, un `/rewind` de Claude ("Restore code") a un checkpoint de antes de
+  que te unieras, o cualquier otra restauración de un archivo entero de antes
+  de que te unieras, puede deshacer filas que escribieron tus compañeros, sin
+  ningún aviso (problema conocido J-PROV, abierto hasta que el diario cubra el
+  rango que trajo tu unión). Después de unirte, recarga los archivos que tenías
+  abiertos desde antes de guardarlos, y no restaures archivos enteros desde
+  checkpoints más antiguos que tu unión.
 - Detener la sincronización o desinstalar el plugin deja las refs
   personalizadas en el remoto. Cuando todos los PC se hayan detenido, puedes
   borrarlas a mano, por ejemplo
@@ -176,7 +186,7 @@ estado actual) y `log/daemon-0.jsonl` (el registro del daemon).
 
 ## Licencia
 
-cowork-sync se publica bajo la Functional Source License 1.1 con la Apache
+commonhold se publica bajo la Functional Source License 1.1 con la Apache
 License 2.0 como licencia futura (FSL-1.1-ALv2, [LICENSE.md](LICENSE.md)). En
 resumen: puedes usarlo, copiarlo, modificarlo y compartirlo para cualquier
 propósito, excepto un uso competidor, es decir, ofrecerlo a otros, o algo que
