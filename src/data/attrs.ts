@@ -25,7 +25,7 @@ export interface AttrSnapshot {
   get(path: string): PathAttrs;
 }
 
-const ATTR_NAMES = ['filter', 'merge', 'text', 'binary', 'eol', 'linguist-generated', 'cowork-sync', 'working-tree-encoding'] as const;
+const ATTR_NAMES = ['filter', 'merge', 'text', 'binary', 'eol', 'linguist-generated', 'cowork-sync', 'commonhold', 'working-tree-encoding'] as const;
 const NO_VALUE: ReadonlySet<string> = new Set(['set', 'unset', 'unspecified']);
 
 /**
@@ -62,13 +62,14 @@ function toPathAttrs(v: ReadonlyMap<string, string>): PathAttrs {
     binary: get('binary') === 'set',
     eol: stringValue(get('eol')),
     generated: generated === 'set' || generated === 'true',
-    coworkOff: get('cowork-sync') === 'off',
+    // cowork-sync=off (03-data; users write it in their own .gitattributes, so it stays) or its alias since the rename, commonhold=off.
+    coworkOff: get('cowork-sync') === 'off' || get('commonhold') === 'off',
     workingTreeEncoding: encodingValue(get('working-tree-encoding')),
   });
 }
 
 /**
- * `check-attr -z --stdin filter merge text binary eol linguist-generated cowork-sync working-tree-encoding` under
+ * `check-attr -z --stdin filter merge text binary eol linguist-generated cowork-sync commonhold working-tree-encoding` under
  * `-c attr.tree=<epochBase>`; cached per (epochBase, path); the cache is dropped when the stat of
  * `$GIT_DIR/info/attributes` or of core.attributesFile changes, or on `invalidate()`.
  */

@@ -5,7 +5,8 @@
 //
 // `--sim-full` (first argument; Plan 3 Task 16, R3-55): `npm run test:sim` — the same run with TEST_SIM_FULL=1 in every test file's
 // environment, set here so the script is cross-platform with no dependency (cmd.exe has no `VAR=x cmd`): every multi-seed SIM test
-// runs all its seeds (the fuzz all its trials) instead of its first. On Node 20-23, where --test-timeout is a budget per test file
+// runs all its seeds (the fuzz all its trials) instead of its first. `--shard <i>/<n>` (anywhere after it) runs one of n disjoint
+// parts of the file list (shard.mjs; ci.yml's test job). On Node 20-23, where --test-timeout is a budget per test file
 // (testFlags.mjs), that budget becomes SIM_FULL_FILE_BUDGET_MS unless COWORK_TEST_TIMEOUT_MS is set: a full-form file runs for hours.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -14,6 +15,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hasForceExit, testTimeout } from './testFlags.mjs';
+import { parseShard, shardFiles } from './shard.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -38,11 +40,29 @@ function tsxCliPath() {
 /** The budget per test file of a --sim-full run on Node 20-23: sim-exit.yml's test:sim step timeout (330 min). */
 const SIM_FULL_FILE_BUDGET_MS = 330 * 60_000;
 
+const USAGE = 'usage: node tools/test/run-tests.mjs [--sim-full] <dir> [<dir>...] [--shard <i>/<n>]\n';
 const args0 = process.argv.slice(2);
 const simFull = args0[0] === '--sim-full';
-const dirs = simFull ? args0.slice(1) : args0;
+// `--shard <i>/<n>` or `--shard=<i>/<n>`, anywhere after --sim-full (ci.yml passes it through `npm test -- --shard i/n`): this run
+// takes shard i of n of the sorted file list (shard.mjs). Without it every file runs, as before.
+const dirs = [];
+let shard = null;
+const rest = simFull ? args0.slice(1) : args0;
+for (let k = 0; k < rest.length; k++) {
+  const a = rest[k];
+  if (a === '--shard' || a.startsWith('--shard=')) {
+    const spec = a === '--shard' ? rest[++k] : a.slice('--shard='.length);
+    shard = parseShard(spec);
+    if (shard === null) {
+      process.stderr.write(`run-tests: bad --shard ${spec === undefined ? '(missing)' : `'${spec}'`}: want <i>/<n>, integers, 1 <= i <= n\n${USAGE}`);
+      process.exit(2);
+    }
+  } else {
+    dirs.push(a);
+  }
+}
 if (dirs.length === 0) {
-  process.stderr.write('usage: node tools/test/run-tests.mjs [--sim-full] <dir> [<dir>...]\n');
+  process.stderr.write(USAGE);
   process.exit(2);
 }
 if (simFull) {
@@ -51,8 +71,13 @@ if (simFull) {
     process.env.COWORK_TEST_TIMEOUT_MS = String(SIM_FULL_FILE_BUDGET_MS);
   }
 }
-const files = [];
-for (const d of dirs) collect(resolve(repoRoot, d), files);
+const all = [];
+for (const d of dirs) collect(resolve(repoRoot, d), all);
+const files = shard === null ? all : shardFiles(all, shard.i, shard.n);
+if (shard !== null) {
+  process.stdout.write(`run-tests: shard ${shard.i}/${shard.n}: ${files.length} of ${all.length} files\n`);
+  if (files.length === 0) process.exit(0);
+}
 if (files.length === 0) {
   process.stdout.write(`run-tests: no *.test.ts files under ${dirs.join(', ')}\n`);
   process.exit(0);

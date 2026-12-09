@@ -29,7 +29,20 @@ import type { EditCheckVerdict } from './ports.js';
 import { guardName, isTerminal, setBlob, type BlobMap, type Offer } from './record.js';
 import type { HoldRegistry, NewRecord } from './registry.js';
 import { RevertMarks } from './revertCs.js';
-import type { CsSignal, SeatActivity } from './signals.js';
+import type { CaptureExpect, CsSignal, SeatActivity } from './signals.js';
+
+/** Plan 5 Task 13 (A13-2): verifyCandidate's answer — the candidate stands, its S_disk differs from its expect (skip 4), or A moved on
+ *  one of its paths since its signal (skip 5). */
+export type CandidateCheck = 'ok' | 'expect' | 'base_moved';
+/** Plan 5 Task 13 (A13-6): a closing, green or tool capture taken (captureStep reports it through Engine.onCaptureTaken). */
+export interface CaptureTakenNote { csId: string; candSeq: number; late: boolean; /** the signal carried an expect */ expected: boolean; }
+
+const NO_MUTANTS: ReadonlySet<string> = new Set();
+/** The oid S_disk (or A) holds for a path, ABSENT when it holds none. */
+const oidIn = (m: TreeMap, p: string): OidOrAbsent => m.get(p)?.oid ?? ABSENT;
+/** True when the capture's S_disk differs from the signal's expect on any of its paths, or there is no expect (R5-20: late). */
+const lateAgainst = (expect: CaptureExpect | undefined, sDisk: TreeMap): boolean =>
+  expect === undefined || Object.keys(expect).some((p) => oidIn(sDisk, p) !== expect[p]);
 
 /** HLD-35: a human CS closes this long (local Δmono) after the last change on any of its paths; HLD-36's recovered CS too. */
 export const HUMAN_CS_QUIET_MS = 20_000;
@@ -388,7 +401,14 @@ interface Cs {
    * Pending edit-checkpoint candidates (seat CSs only; settled by Task 10), each with the CS's effect count at its checkpoint: a pass
    * covers the CS's latest effect only when no effect came after it (HLD-39).
    */
-  candidates: Array<{ candSeq: number; paths: string[]; effects: number }>;
+  candidates: Array<{ candSeq: number; paths: string[]; effects: number; expect?: CaptureExpect; aGen: Readonly<Record<string, number>> }>;
+  /**
+   * Plan 5 Task 13 (A13-6, X-18): the capture signals this CS's next capture answers, oldest first — each green or tool checkpoint
+   * (its cand_seq) and a closing boundary (cand_seq null: the capture's cap_seq stands for it), with its expect; capture() reports
+   * each taken against its own expect (late when S_disk differs from it or there is none). Fix round 1: one entry per signal, so a
+   * later signal never takes an earlier one's answer.
+   */
+  captureSigs: Array<{ candSeq: number | null; expect: CaptureExpect | undefined }>;
   /** File effects so far (memory only): whether a passing edit check covers the latest one (Task 10). */
   effects: number;
   /**
@@ -469,6 +489,16 @@ export class ChangeSets {
   private readonly candDone = new Map<string, number>();
   /** The built trees and members of each unsettled candidate (settleCandidate). */
   private readonly candPlans = new WeakMap<Candidate, CandidatePlan>();
+  /** Plan 5 Task 13 (A13-6): the closing, green and tool captures taken since the last takeCaptures() (memory only). */
+  private taken: CaptureTakenNote[] = [];
+  /** Fix round 1: the pending edit candidates a closing capture superseded since the last takeCleared() (the engine's ('dropped', null)). */
+  private cleared: Array<{ csId: string; candSeq: number }> = [];
+  /**
+   * Fix round 1 (06-claude §3.8.4 skip 5, HLD-41): per path, how many applies changed A[p] (noteApplied). A candidate records the
+   * generation of its paths at its trigger (aGen) or its signal; another value at verifyCandidate means an apply moved its base. A
+   * CS's own publish moves A too but is no apply, so it never counts. Memory only.
+   */
+  private readonly applyGen = new Map<string, number>();
   /** Task 17 (X-09, decision D2): the revert shrink marks of pending revert CSs (memory; re-derived at every attachCsTable, §8 Q18). */
   readonly revertMarks: RevertMarks = new RevertMarks();
   /**
@@ -619,6 +649,11 @@ export class ChangeSets {
   /** HLD-34: effects open or extend seat CSs (agent rules), boundaries close them; a nonce prompt is no boundary and changes no CS (05 U9). */
   signal(s: CsSignal): void {
     const now = this.clock.monoMs();
+    // Plan 5 Task 13 (A13-6): the closing boundary's capture answers this signal (its expect, if any).
+    const closing = (c: Cs | null, expect: CaptureExpect | undefined): Cs | null => {
+      if (c !== null && c.state === 'open') c.captureSigs = [...c.captureSigs, { candSeq: null, expect }];
+      return c;
+    };
     switch (s.kind) {
       case 'effect': {
         if (!validId('hex128', s.seat)) throw new TypeError(`ChangeSets.signal: not a seat id ${JSON.stringify(s.seat)}`);
@@ -646,23 +681,28 @@ export class ChangeSets {
       case 'stop':
       case 'stop_failure':
       case 'session_end':
-        this.close(this.seatOpen(s.seat, null));
+        this.close(closing(this.seatOpen(s.seat, null), s.expect));
         this.setActivity(s.seat, s.kind === 'session_end' ? 'ENDED' : 'IDLE', now, true);
         break;
       case 'seat_end':
-        for (const c of this.css) if (c.kind === 'seat' && c.seat === s.seat && c.state === 'open') this.close(c);
+        for (const c of this.css) if (c.kind === 'seat' && c.seat === s.seat && c.state === 'open') this.close(closing(c, s.expect));
         this.setActivity(s.seat, 'ENDED', now, true);
         break;
       case 'subagent_stop':
-        this.close(this.seatOpen(s.seat, s.agent));
+        this.close(closing(this.seatOpen(s.seat, s.agent), s.expect));
         break;
       case 'checkpoint': {
         const c = this.checkpointCs(s.seat);
         if (c === null) break;
-        if (s.source === 'edit') c.candidates.push({ candSeq: s.candSeq, paths: [...s.paths], effects: c.effects });
-        else {
+        if (s.source === 'edit') {
+          // Plan 5 Task 13 (A13-2, X-18): the candidate keeps its expect and the apply generation of its paths — the one its trigger
+          // took (aGen), else the one now (skips 4 and 5, verifyCandidate).
+          const aGen = { ...this.applyGens(s.paths), ...(s.aGen ?? {}) };
+          c.candidates.push({ candSeq: s.candSeq, paths: [...s.paths], effects: c.effects, aGen, ...(s.expect !== undefined ? { expect: s.expect } : {}) });
+        } else {
           c.covered = true;
           c.due = true;
+          c.captureSigs = [...c.captureSigs, { candSeq: s.candSeq, expect: s.expect }];
         }
         break;
       }
@@ -930,8 +970,15 @@ export class ChangeSets {
       }
       for (const c of members) {
         if (closing.has(c)) c.state = 'closed';
+        // Plan 5 Task 13 (A13-6, R5-20): the capture answers its green, tool or closing signal — late when S_disk differs from expect.
+        if (due.includes(c) && c.captureSigs.length > 0 && c.csId !== null) {
+          for (const sig of c.captureSigs) {
+            this.taken.push({ csId: c.csId, candSeq: sig.candSeq ?? c.capSeq, late: lateAgainst(sig.expect, sDisk), expected: sig.expect !== undefined });
+          }
+          c.captureSigs = [];
+        }
         if (due.includes(c)) c.due = false;
-        if (c.state === 'closed') c.candidates = [];   // its closing capture supersedes every pending candidate
+        if (c.state === 'closed') this.clearCandidates(c);   // its closing capture supersedes every pending candidate
         // Task 17 (ENG-25, §8 Q18): a closed member captured while this tick excluded one of its paths for a shrink or a pending deletion
         // took that path's last stable entry: the path's next change is re-captured into it (tickSettled) while it is unpublished.
         if (c.state === 'closed' && this.hasPair(c)) {
@@ -949,7 +996,7 @@ export class ChangeSets {
       c.csId ??= `${this.peer}/human/${this.nextN++}`;
       readyKey(c.csId);
       c.due = false;
-      c.candidates = [];
+      this.clearCandidates(c);
       c.bundledInto = j.pin.id;
       const pair: ReadyPair = { csId: c.csId, R: j.R, A: j.A, paths: j.paths, order: 0 };
       const b = bundles.find((x) => x.pin.id === j.pin.id);
@@ -1305,6 +1352,47 @@ export class ChangeSets {
   }
 
   /**
+   * Plan 5 Task 13 (A13-2, X-18; 06-claude §3.8.4 skips 4 and 5, R5-20, R5-22): before candidate(), a pending edit candidate of the
+   * open seat CS `csId` is checked against the iteration: 'base_moved' when an apply (HLD-41, noteApplied) changed A on one of its
+   * paths since the generation it recorded (at its trigger, else at its signal), else 'expect' when the materialized S_disk differs
+   * from its expect on any path — in both cases the candidate is dropped, never checked and never taken late — else 'ok'. Fix round
+   * 1: A itself is not compared (`A` is kept for the signature): this CS's own publish moves A and is no base move. A candidate
+   * without expect (Plan 3's scripted signals) is not checked on that side; an unknown (csId, candSeq) answers 'ok'.
+   */
+  verifyCandidate(csId: string, candSeq: number, sDisk: TreeMap, A: TreeMap): CandidateCheck {
+    void A;
+    const c = this.css.find((x) => x.csId === csId && x.kind === 'seat' && x.state === 'open');
+    const x = c?.candidates.find((y) => y.candSeq === candSeq);
+    if (c === undefined || x === undefined) return 'ok';
+    let why: CandidateCheck = 'ok';
+    if (Object.entries(x.aGen).some(([p, g]) => (this.applyGen.get(p) ?? 0) !== g)) why = 'base_moved';
+    else if (x.expect !== undefined && Object.keys(x.expect).some((p) => oidIn(sDisk, p) !== x.expect![p])) why = 'expect';
+    if (why !== 'ok') c.candidates = c.candidates.filter((y) => y !== x);
+    return why;
+  }
+
+  /** Fix round 1 (skip 5): an apply's changes of A (the same filter as rebase(): A[p] changed, or a take_tip) bump their paths'
+   *  apply generation. Called by the apply step only — never by a publish (this CS's own move of A) or a restart. */
+  noteApplied(changes: readonly RebaseChange[]): void {
+    for (const ch of changes) if (!same(ch.aOld, ch.aNew) || ch.written === 'take_tip') this.applyGen.set(ch.path, (this.applyGen.get(ch.path) ?? 0) + 1);
+  }
+
+  /** Fix round 1: the apply generation of each path (0 when no apply changed it); a trigger takes it before its identity wait. */
+  applyGens(paths: readonly string[]): Record<string, number> {
+    return Object.fromEntries(paths.map((p) => [p, this.applyGen.get(p) ?? 0]));
+  }
+
+  /** Plan 5 Task 13 (A13-6): the closing, green and tool captures taken since the last call, oldest first; the list empties. */
+  takeCaptures(): CaptureTakenNote[] {
+    return this.taken.splice(0);
+  }
+
+  /** Fix round 1: the pending edit candidates a closing capture superseded since the last call, oldest first; the list empties. */
+  takeCleared(): Array<{ csId: string; candSeq: number }> {
+    return this.cleared.splice(0);
+  }
+
+  /**
    * HLD-67 step 1 (R3-41): a candidate capture of `csId`'s publication group from the materialized S_disk — per member CS one pair
    * over its own paths (held PIN paths excluded), R = S_disk, A_cap = A — built as trees and never journaled; settleCandidate
    * decides it. rev 2.5 (X-05): notes edit_n = candSeq unless an edit_n was noted for (csId, candSeq) before (Plan 5's wins). Null —
@@ -1356,7 +1444,7 @@ export class ChangeSets {
    * with reason no_snapshot or no_merge, else 'fail'; check (fail only), path and line from entries[0] (else check = failed[0]); more =
    * entries.length − 1 (else failed.length − 1). No record, op, event, state change or pushed message.
    */
-  settleCandidate(c: Candidate, verdict: EditCheckVerdict): readonly ReadyPair[] | null {
+  settleCandidate(c: Candidate, verdict: EditCheckVerdict, mutants: ReadonlySet<string> = NO_MUTANTS): readonly ReadyPair[] | null {
     const plan = this.candPlans.get(c);
     if (plan === undefined) throw new TypeError(`settleCandidate: ${c.csId} #${c.candSeq} is not an unsettled candidate of this ChangeSets`);
     this.candPlans.delete(c);
@@ -1364,6 +1452,15 @@ export class ChangeSets {
     cs.candidates = cs.candidates.filter((x) => x.candSeq !== c.candSeq);
     if (verdict.verdict !== 'pass') {
       this.lastCheck.recordFor(c.csId, c.candSeq, lastCheckOf(verdict));
+      // M47 (Plan 5 Task 13, 11 §3.9; test builds only): a failing check withdraws the CS's last passing ready pair — the bug a
+      // failed or unchecked candidate must never cause (glossary §27.1: the CS stays on its last passing capture).
+      if (verdict.verdict === 'fail' && mutants.has('M47') && this.pairs.some((p) => p.csId === c.csId)) {
+        this.pairs = this.pairs.filter((p) => p.csId !== c.csId);
+        this.passingOf.delete(c.csId);
+        this.pairCand.delete(c.csId);
+        clearReady(this.lastCheck, c.csId);
+        return [];
+      }
       return null;
     }
     if (!this.css.includes(cs) || cs.state !== 'open') return null;
@@ -1550,8 +1647,10 @@ export class ChangeSets {
     const css = [...this.css];
     const fields = new Map(css.map((c) => [c, {
       csId: c.csId, state: c.state, due: c.due, capSeq: c.capSeq, publishes: c.publishes, checks: c.checks, candidates: c.candidates,
-      covered: c.covered, effects: c.effects, bundledInto: c.bundledInto,
+      covered: c.covered, effects: c.effects, bundledInto: c.bundledInto, captureSigs: c.captureSigs,
     }] as const));
+    const taken = [...this.taken];
+    const cleared = [...this.cleared];
     // Task 10: which pairs came from candidates, and each CS's newest passing candidate (settleCandidate, dropCandidateCapture).
     const pairCand = [...this.pairCand];
     const candDone = [...this.candDone];
@@ -1574,6 +1673,8 @@ export class ChangeSets {
       for (const [id, v] of candDone) this.candDone.set(id, v);
       this.nextN = nextN;
       this.nextOrder = nextOrder;
+      this.taken = [...taken];
+      this.cleared = [...cleared];
       // A seat CS a signal opened meanwhile stays; a CS the capture added leaves; a CS it or a publish removed comes back.
       this.css = [...css, ...this.css.filter((c) => !fields.has(c) && !this.captureMade.has(c))];
       for (const [c, f] of fields) {
@@ -1582,6 +1683,8 @@ export class ChangeSets {
         c.publishes = f.publishes;
         c.checks = f.checks;
         c.bundledInto = f.bundledInto;
+        // Plan 5 Task 13: a capture's taken notes go back with it (a signal meanwhile stays after them).
+        if (c.captureSigs !== f.captureSigs) c.captureSigs = [...f.captureSigs, ...c.captureSigs.filter((x) => !f.captureSigs.includes(x))];
         if (c.kind !== 'seat') c.state = f.state;   // a capture closes only human and recovered CSs; a seat CS's state is its signals'
         c.due = c.due || f.due;                      // a boundary meanwhile keeps its close due
         if (c.candidates !== f.candidates) c.candidates = [...f.candidates, ...c.candidates];   // a capture's [] and later candidates
@@ -1619,6 +1722,7 @@ export class ChangeSets {
     return {
       csId: null, kind, seat, agent, origin, paths: new Set(), state: 'open', capSeq: 0, publishes: 0, checks: 'skipped', covered: false,
       due: false, lastChecks: 'skipped', lastChangeMono: now, done: false, rq: null, candidates: [], restored: new Set(), effects: 0, bundledInto: null,
+      captureSigs: [],
     };
   }
 
@@ -1743,6 +1847,13 @@ export class ChangeSets {
   private checkpointCs(seat: string): Cs | null {
     const open = this.css.filter((c) => c.kind === 'seat' && c.seat === seat && c.state === 'open');
     return open.find((c) => c.agent === null) ?? open[open.length - 1] ?? null;
+  }
+
+  /** Fix round 1 (the plan's Notes: a CS's queue state goes at Plan 3's ('dropped', null)): a closing capture supersedes the CS's
+   *  pending edit candidates; each is reported once through takeCleared(). */
+  private clearCandidates(c: Cs): void {
+    if (c.csId !== null) for (const x of c.candidates) this.cleared.push({ csId: c.csId, candSeq: x.candSeq });
+    c.candidates = [];
   }
 
   private close(c: Cs | null): void {

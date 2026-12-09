@@ -2,15 +2,22 @@
 
 # commonhold
 
-웹사이트: [kingyoungmins.github.io/cowork-sync/ko](https://kingyoungmins.github.io/cowork-sync/ko/)
+> 이전 이름은 cowork-sync이고, 명령은 이제 `/commonhold:cowork`입니다. 설정을 그대로 가져오려면 아래 순서를 지키세요.
+> 1. 동기화가 돌고 있는 클론마다 이전 명령으로 멈춥니다: `/cowork-sync:cowork stop`.
+> 2. 아래 방법으로 commonhold를 설치하고, 이전 플러그인을 끕니다: `claude plugin disable cowork-sync@cowork-sync`.
+> 3. Claude Code 세션을 하나 엽니다. 세션이 시작될 때 commonhold가 이전 데이터 폴더(`plugins/data/cowork-sync-cowork-sync`)의 `user.json`과 `repos.json`을 자기 폴더로 복사합니다. 자기 폴더에 아직 없는 파일만 복사하고, 이전 폴더는 바꾸거나 지우지 않습니다.
+> 4. 이전 플러그인을 제거합니다: `claude plugin uninstall cowork-sync@cowork-sync --keep-data`. `--keep-data`를 빼면 Claude Code가 이전 데이터 폴더를 지웁니다. 3단계 전에 지워지면 그 설정은 사라집니다.
+> 5. 동기화를 다시 시작합니다: `/commonhold:cowork start`.
 
-cowork-sync는 여러 클론에 걸쳐 git 브랜치 하나의 작업 트리를 실시간으로 맞춰 주는
+웹사이트: [kingyoungmins.github.io/commonhold/ko](https://kingyoungmins.github.io/commonhold/ko/)
+
+commonhold는 여러 클론에 걸쳐 git 브랜치 하나의 작업 트리를 실시간으로 맞춰 주는
 Claude Code 플러그인입니다. 팀원은 각자 자기 PC의 자기 클론에서, 각자 자기
 Claude Code 세션으로 일합니다. 누군가 파일을 저장하면 그 변경이 다른 모든 사람의
 작업 트리에 전달됩니다. 전달 경로는 프로젝트 자체의 git 원격 저장소뿐이며, 별도
 서버는 없습니다.
 
-cowork-sync는 소스 공개형(source-available) 개인 프로젝트입니다. 어떤 회사나
+commonhold는 소스 공개형(source-available) 개인 프로젝트입니다. 어떤 회사나
 고용주와도 제휴, 후원, 보증 관계가 없습니다. 라이선스는 FSL-1.1-ALv2이며
 ([LICENSE.md](LICENSE.md) 참고), 기여하려면 [CONTRIBUTING.md](CONTRIBUTING.md)에
 설명된 CLA가 필요합니다.
@@ -41,7 +48,7 @@ cowork-sync는 소스 공개형(source-available) 개인 프로젝트입니다. 
 - 사용자 지정 ref(`refs/cowork/*`)를 받아 주고 `--force-with-lease`를 실제로
   적용하는 **비공개** git 원격 저장소. GitHub는 둘 다 됩니다. 시작할 때 호스트를
   확인해 보고, 맞지 않으면 거부합니다.
-- git 자격 증명 도우미(credential helper)에서 가져오는 자격 증명. cowork-sync는
+- git 자격 증명 도우미(credential helper)에서 가져오는 자격 증명. commonhold는
   git의 입력 요청을 꺼 두기 때문에, 자격 증명이 없으면 멈춰 버리는 대신 분명한
   거부 메시지가 나옵니다.
 
@@ -53,37 +60,37 @@ cowork-sync는 소스 공개형(source-available) 개인 프로젝트입니다. 
 Claude Code 세션에서:
 
 ```text
-/plugin marketplace add Kingyoungmins/cowork-sync
-/plugin install cowork-sync@cowork-sync
+/plugin marketplace add Kingyoungmins/commonhold
+/plugin install commonhold@commonhold
 ```
 
 또는 셸에서:
 
 ```sh
-claude plugin marketplace add Kingyoungmins/cowork-sync
-claude plugin install cowork-sync@cowork-sync
+claude plugin marketplace add Kingyoungmins/commonhold
+claude plugin install commonhold@commonhold
 ```
 
 `/reload-plugins`를 실행하거나 Claude Code를 다시 시작하면 플러그인이 로드됩니다.
 이 마켓플레이스는 자동으로 업데이트되지 않습니다. 업데이트하려면
-`/plugin marketplace update cowork-sync`를 실행한 뒤
-`claude plugin update cowork-sync@cowork-sync`를 실행하세요. 플러그인을 지우려면
-`claude plugin uninstall cowork-sync@cowork-sync`를 실행하세요.
+`/plugin marketplace update commonhold`를 실행한 뒤
+`claude plugin update commonhold@commonhold`를 실행하세요. 플러그인을 지우려면
+`claude plugin uninstall commonhold@commonhold`를 실행하세요.
 
 ## 사용법
 
 내 클론에서 Claude Code를 열고 아래 명령을 입력합니다. Claude Code는 플러그인의
-명령 이름을 `/cowork-sync:cowork`로 붙이므로, 이 이름을 전부 입력하세요. 같은
+명령 이름을 `/commonhold:cowork`로 붙이므로, 이 이름을 전부 입력하세요. 같은
 동작을 터미널에서도 `node "<플러그인 폴더>/dist/cli.js" <동작>` 형태로 실행할 수
-있으며, `/cowork-sync:cowork view`가 그 경로를 출력해 줍니다.
+있으며, `/commonhold:cowork view`가 그 경로를 출력해 줍니다.
 
 | 명령 | 하는 일 |
 | :- | :- |
-| `/cowork-sync:cowork start [--branch <b>]` | 이 저장소의 현재 브랜치에서 동기화를 시작합니다. 첫 번째 PC가 원격 저장소에 공용 보드를 만들고, 이후의 PC는 그 보드에 참여합니다. 데몬은 백그라운드에서 계속 실행됩니다. |
-| `/cowork-sync:cowork status` | 짧은 요약을 출력합니다. 상태(`ok`, `degraded`, `offline`, `frozen`, `down` 등), 브랜치, 아직 올리거나 반영하지 못한 것을 보여 줍니다. |
-| `/cowork-sync:cowork view` | 읽기 전용 뷰어를 여는 명령을 출력합니다. 뷰어는 터미널에서만 열립니다. 출력된 명령을 터미널에서 실행하면 브라우저에서 열립니다. 아직 뷰어 프로세스가 없는 빌드라면 `RF_VIZ_START_FAILED`로 거부합니다([CHANGELOG.md](CHANGELOG.md) 참고). |
-| `/cowork-sync:cowork stop` | 데몬을 깔끔하게 멈춥니다. 내 파일은 그대로 남습니다. |
-| `/cowork-sync:cowork help` | 명령 목록을 보여 줍니다. |
+| `/commonhold:cowork start [--branch <b>]` | 이 저장소의 현재 브랜치에서 동기화를 시작합니다. 첫 번째 PC가 원격 저장소에 공용 보드를 만들고, 이후의 PC는 그 보드에 참여합니다. 데몬은 백그라운드에서 계속 실행됩니다. |
+| `/commonhold:cowork status` | 짧은 요약을 출력합니다. 상태(`ok`, `degraded`, `offline`, `frozen`, `down` 등), 브랜치, 아직 올리거나 반영하지 못한 것을 보여 줍니다. |
+| `/commonhold:cowork view` | 읽기 전용 뷰어를 여는 명령을 출력합니다. 뷰어는 터미널에서만 열립니다. 출력된 명령을 터미널에서 실행하면 브라우저에서 열립니다. 아직 뷰어 프로세스가 없는 빌드라면 `RF_VIZ_START_FAILED`로 거부합니다([CHANGELOG.md](CHANGELOG.md) 참고). |
+| `/commonhold:cowork stop` | 데몬을 깔끔하게 멈춥니다. 내 파일은 그대로 남습니다. |
+| `/commonhold:cowork help` | 명령 목록을 보여 줍니다. |
 
 명령이 거부될 때는 코드가 붙은 이유와, 실행할 명령이 적힌 `next:` 줄을 출력합니다.
 데몬 자체가 시작을 거부하면 `the daemon did not start; it said:` 뒤에 데몬이 직접
@@ -144,7 +151,7 @@ claude plugin install cowork-sync@cowork-sync
 
 ## 안전 수칙
 
-- cowork-sync는 내 작업 트리에 파일을 쓰며, 팀원의 수정도 마찬가지입니다. 먼저
+- commonhold는 내 작업 트리에 파일을 쓰며, 팀원의 수정도 마찬가지입니다. 먼저
   테스트 저장소에서 시험해 보고, 소중한 것은 백업해 두세요.
 - **비공개** 원격 저장소만 사용하세요. 동기화 중인 클론에서 저장하는 모든 내용이
   `refs/cowork/*`로 push 되며, 저장소를 읽을 수 있는 사람은 누구나 그것을 가져갈
@@ -166,7 +173,7 @@ claude plugin install cowork-sync@cowork-sync
 
 ## 라이선스
 
-cowork-sync는 Functional Source License 1.1이며, 미래 라이선스로 Apache License
+commonhold는 Functional Source License 1.1이며, 미래 라이선스로 Apache License
 2.0을 적용합니다(FSL-1.1-ALv2, [LICENSE.md](LICENSE.md)). 요약하면, 경쟁 목적의
 사용을 제외한 모든 목적으로 사용, 복사, 수정, 공유할 수 있습니다. 경쟁 목적의
 사용이란 이 소프트웨어, 또는 본질적으로 같은 일을 하는 것을 상용 제품이나

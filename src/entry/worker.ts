@@ -51,7 +51,7 @@ function regionPort(port: MessagePort): WorkerPortLike {
 
 if (isMainThread) {
   if (process.argv.slice(2).includes('--version')) {
-    process.stdout.write(`cowork-sync worker ${PLUGIN_VERSION}\n`);
+    process.stdout.write(`commonhold worker ${PLUGIN_VERSION}\n`);
   }
 } else if (parentPort !== null) {
   // The loop resolves only after a handler throw (an unregistered kind never reaches it): the thread ends and the pool

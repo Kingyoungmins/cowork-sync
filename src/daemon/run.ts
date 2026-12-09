@@ -57,8 +57,14 @@ import { securityLog, securityLogAsLog } from '../sec/securityLog.js';
 import { processAlive } from '../engine/daemonFiles.js';
 import { machineMonoMs, realClock, type Clock } from '../ports/clock.js';
 import { KilledAt } from '../ports/crashpoint.js';
-import { errnoCode, realFs, type Fs } from '../ports/fs.js';
-import { alwaysLeased } from '../ports/lease.js';
+import { errnoCode, realFs, realWatch, type Fs } from '../ports/fs.js';
+import { homedir } from 'node:os';
+import type { StatusJson } from '../engine/status.js';
+import { claudeConfigDir } from '../data/pluginDataDir.js';
+import { C } from '../claude/wire/constants.js';
+import { Liveness, MarkerBackstop, diedWithHost, keyHashOf, liveMarkerContent, liveMarkerPath, livenessPluginId, pluginEnabledFromSettings, readPrevDaemonLog,
+  removalShutdown } from '../claude/daemon/liveness.js';
+import { alwaysLeased, type LeasePort } from '../ports/lease.js';
 import { fileLog, type FileLog, type Log, type LogLevel, type LogParam } from '../ports/log.js';
 import { randomHex, realRandom } from '../ports/random.js';
 import { realScheduler } from '../ports/scheduler.js';
@@ -322,7 +328,7 @@ async function pluginSha(): Promise<string> {
   try {
     return createHash('sha256').update(await realFs.readFile(fileURLToPath(import.meta.url))).digest('hex');
   } catch {
-    return createHash('sha256').update(`cowork-sync ${PLUGIN_VERSION}`, 'utf8').digest('hex');
+    return createHash('sha256').update(`commonhold ${PLUGIN_VERSION}`, 'utf8').digest('hex');
   }
 }
 
@@ -339,7 +345,18 @@ export type DaemonRegionDeps = (o: { fs: Fs; clock: Clock; securityLog: Log }) =
  * (below). onClaudeDaemon: an in-tree observer, called once with the IPC daemon right after createClaudeDaemon and before it
  * listens (the integration cells read its ctx, as regionDeps lets them see the region binding); it changes nothing the daemon does.
  */
-export interface DaemonOptions { readonly regionDeps?: DaemonRegionDeps; readonly onClaudeDaemon?: (d: ClaudeDaemon) => void; }
+export interface DaemonOptions { readonly regionDeps?: DaemonRegionDeps; readonly onClaudeDaemon?: (d: ClaudeDaemon) => void;
+  /** Task 9, in-tree only: replaces Liveness's production providers, the 30 s period (C.PLUGIN_CHECK_MS) and the marker watch
+   *  (realWatch) of an IPC-mode run; the shipped entry passes none. */
+  readonly liveness?: { pluginEnabled?: () => Promise<boolean>; keyHash?: () => Promise<string | null>; runtimeExists?: () => Promise<boolean>; checkMs?: number;
+    watch?: (p: string, cb: () => void) => () => void; markerWrite?: (p: string, b: Buffer) => Promise<void> };
+  /** Review fix 3, in-tree only: a view over the engine's lease port (the IDLE_NO_SESSION cell shifts its idleMs past
+   *  LEASE_EXIT_MS instead of waiting 10 real minutes); the shipped entry passes none. */
+  readonly leaseView?: (l: LeasePort) => LeasePort; }
+
+/** Task 9 (R5-18, CCI-51…CCI-53): what an IPC-mode `run` needs for the live marker, Liveness and DAEMON_DIED_WITH_HOST. */
+interface DaemonLife { dataDir: string; pluginRoot: string | null; workTree: string; env: Readonly<Record<string, string | undefined>>; died: boolean;
+  opts: NonNullable<DaemonOptions['liveness']>; }
 
 /**
  * The shipped binding: productionRegionDeps over this module's own directory — dist/daemon.js's, so dist/grammars and dist/worker.js
@@ -551,6 +568,16 @@ async function daemonMain(args: DaemonArgs, env: Readonly<Record<string, string 
   let regionWorkers: { close(): Promise<void> } | null = null;   // R4-78: closed in the finally, after the drain
   try {
     await fs.mkdirp(join(paths.coworkDir, 'log'));
+    // Task 9 (CCI-51, A9-4): the predecessor's status.json and its part of the daemon log, read under daemon.lock before this
+    // run writes either (its DAEMON_START line and its first status write come later).
+    let life: DaemonLife | null = null;
+    if (claude !== null && args.dataDir !== null && args.cmd === 'run') {
+      const prevStatus = await fs.readFile(join(paths.coworkDir, 'status.json')).then((b) => {
+        try { return JSON.parse(b.toString('utf8')) as StatusJson; } catch { return null; }
+      }, () => null);
+      const prevLog = await fs.readFile(join(paths.coworkDir, 'log', 'daemon-0.jsonl')).then(readPrevDaemonLog, () => []);
+      life = { dataDir: args.dataDir, pluginRoot: args.pluginRoot, workTree, env, died: diedWithHost(prevLog, prevStatus), opts: opts.liveness ?? {} };
+    }
     log = daemonFile;
     claudeLog.open();   // daemon.lock is held: the ClaudeDaemon's held lines land, in order, and later ones go straight through
     const runner = createGitRunner({ clock: realClock, hooksPath, daemonEnv, ...(sshCommand !== null ? { sshCommand } : {}), testBuild: false });
@@ -583,6 +610,7 @@ async function daemonMain(args: DaemonArgs, env: Readonly<Record<string, string 
       // when an IPC daemon was created above; without --data-dir Plan 2/3 behaviour is unchanged (OQ-22 (r3)).
       ...(claude !== null ? claude.engineDeps : {}),
     };
+    if (opts.leaseView !== undefined) deps.lease = opts.leaseView(deps.lease);   // in-tree only (DaemonOptions.leaseView)
     // R4-81: the engine's regionSpec must BE the runtime's own — the assert at the one production construction site,
     // before Engine.create, unless a test build runs (its skip is the T-REG-16 / T-PRO-30 seam, R4-55). A mismatching
     // engine is an internal error: exit 2 after the one log-only line (REGION_RUNTIME_MISMATCH, X-30; hashes only, SEC-38).
@@ -599,7 +627,7 @@ async function daemonMain(args: DaemonArgs, env: Readonly<Record<string, string 
     log.write('info', 'DAEMON_START', { cmd: args.cmd, pid: process.pid, git: version.raw });
     switch (args.cmd) {
       case 'run':
-        return await runCommand(args, deps, log, io, p, self, claude, versionStop);
+        return await runCommand(args, deps, log, io, p, self, claude, versionStop, life);
       case 'recover':
         return await recoverCommand(args, deps, p, self);
       case 'resume':
@@ -713,7 +741,7 @@ export function startRefusalNext(code: string, params: Readonly<Record<string, J
       return `the cowork board of ${branch} is gone while its code is still there: a teammate whose cowork has state for ${branch} runs: node dist/daemon.js recover --repo <their clone> --branch ${branch}; then: ${self(args.cmd)}`;
     case 'START_VERSION':
     case 'START_STATE_NEWER':
-      return `update cowork-sync (the ${code === 'START_VERSION' ? 'board' : 'state'} was written by a newer plugin), then: ${self(args.cmd)}`;
+      return `update commonhold (the ${code === 'START_VERSION' ? 'board' : 'state'} was written by a newer plugin), then: ${self(args.cmd)}`;
     case 'START_REPO_IDENTITY':
       return `this clone now points at a different repository; fix the remote (git remote -v shows it), then: ${self(args.cmd)}`;
     // Preview text: the host.fallbackNamespace opt-in (02-protocol §3.10, PRO-50) is not read before Plan 7 Tasks 4-5,
@@ -771,7 +799,7 @@ function watchStopRequest(deps: EngineDeps, onRequest: () => void): { stop(): Pr
 }
 
 async function runCommand(args: DaemonArgs, deps: EngineDeps, log: Log, io: DaemonIo, p: Printer, self: SelfCommand, claude: ClaudeDaemon | null,
-  versionStop: { requested: boolean; fire: (() => void) | null }): Promise<number> {
+  versionStop: { requested: boolean; fire: (() => void) | null }, life: DaemonLife | null = null): Promise<number> {
   let stopRequested = false;
   let stopNow: (() => void) | null = null;
   let wakeSleep: (() => void) | null = null;
@@ -780,7 +808,16 @@ async function runCommand(args: DaemonArgs, deps: EngineDeps, log: Log, io: Daem
     stopNow?.();
     wakeSleep?.();
   };
-  io.onStop(requestStop);
+  // Task 9 (R5-18): which stop ended the run — the human's (a stop signal or `cowork stop`: the live marker goes, nothing is
+  // restored), the removal shutdown (LIF-36), or none (IDLE_NO_SESSION and the version drain keep the marker).
+  let stopKind: 'stop' | 'removed' | null = null;
+  let backstop: MarkerBackstop | null = null;
+  const userStop = (): void => {
+    if (stopKind === null) stopKind = 'stop';
+    backstop?.expectRemoval(true);
+    requestStop();
+  };
+  io.onStop(userStop);
   // F2 #90 (C-STOP): the daemon's close('version') drains and closes the server, then fires this stop — runIterations
   // returns, the finally releases daemon.lock. A drain that landed before this bind (hello is not held until attach) is
   // replayed here; the finally clears it so a later daemon on the same object (none in production) cannot fire a dead stop.
@@ -788,18 +825,100 @@ async function runCommand(args: DaemonArgs, deps: EngineDeps, log: Log, io: Daem
   if (versionStop.requested) requestStop();
   // A stop request an earlier run left behind (it ended before it saw the request) never stops this one.
   await deps.ports.fs.unlink(join(deps.paths.coworkDir, STOP_REQUEST_FILE)).catch(() => undefined);
-  const watcher = watchStopRequest(deps, requestStop);
+  const watcher = watchStopRequest(deps, userStop);
+  // Task 9: the live-marker stopgap, Liveness's 30 s timer and DAEMON_DIED_WITH_HOST — an IPC-mode run only (life set).
+  const fs = deps.ports.fs;
+  const marker = liveMarkerPath(deps.paths.coworkDir);
+  let markerWritten = false;
+  let announced = false;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let current: Engine | null = null;
+  const removal = async (): Promise<void> => {
+    if (stopKind === 'removed' || claude === null) return;
+    stopKind = 'removed';
+    backstop?.stop();
+    if (timer !== null) clearInterval(timer);
+    try {
+      if (current !== null) await removalShutdown(current, claude.ctx);
+    } finally {
+      requestStop();
+    }
+  };
+  const attach = claude === null ? undefined : async (engine: Engine, core: import('../engine/core.js').EngineCore): Promise<void> => {
+    await claude.attach(engine, core);
+    current = engine;
+    if (life === null) return;
+    const lf = life;
+    const ctx = claude.ctx;
+    // R5-18 / Q-15 / X-2.8: written after startDispatch returned started (this attach follows it), with the canonical root.
+    // Review minor: markerWritten is set only once the write succeeded; a failed write is logged and retried at every
+    // attach (a respawn's) and every Liveness tick, and the backstop starts only after the marker exists (it must never
+    // "restore" a marker this run never wrote).
+    const ensureMarker = async (): Promise<void> => {
+      if (markerWritten || stopKind !== null) return;
+      try {
+        await (lf.opts.markerWrite ?? ((p: string, b: Buffer) => fs.writeFile(p, b)))(marker, liveMarkerContent(ctx.repo.root));
+        markerWritten = true;
+      } catch (e) {
+        log.write('error', 'DAEMON_INTERNAL_ERROR', { where: 'live_marker.write', error: e instanceof Error ? e.name : 'unknown' });
+        return;
+      }
+      if (backstop === null) {
+        backstop = new MarkerBackstop(ctx, lf.opts.watch ?? realWatch, removal);
+        if (stopKind === 'stop') backstop.expectRemoval(true);
+        backstop.start();
+      }
+    };
+    await ensureMarker();
+    if (timer === null) {
+      const liveness = new Liveness(ctx, livenessProviders(fs, lf, removal));
+      await liveness.check();   // the start-time ipc.key hash
+      // Review fix 2: both checks never reject; the catch is the last guard (the process has no unhandledRejection handler).
+      timer = setInterval(() => {
+        void liveness.check().then(async (r) => {
+          if (r !== 'ok') return;
+          await ensureMarker();
+          await (backstop as MarkerBackstop | null)?.check();
+        }).catch((e: unknown) => { log.write('error', 'DAEMON_INTERNAL_ERROR', { where: 'liveness.timer', error: e instanceof Error ? e.name : 'unknown' }); });
+      }, lf.opts.checkMs ?? C.PLUGIN_CHECK_MS);
+      timer.unref();
+    }
+    if (life.died && !announced) {
+      announced = true;
+      await engine.announce('DAEMON_DIED_WITH_HOST');   // CCI-51: status shows it once ({host} omitted: no process-name reader)
+    }
+  };
   try {
     // A5-1: the engine runs inside the IPC daemon's context — each successful start (a respawn's too) attaches its engine
     // (06 §3.17.2: one spawn routine; the lease is the daemon's SeatLeasePort from engineDeps from the first sync on).
     return await runIterations(args, deps, log, p, () => stopRequested, {
       setStopNow: (f) => { stopNow = f; },
       setWakeSleep: (f) => { wakeSleep = f; },
-    }, claude === null ? undefined : (engine, core) => claude.attach(engine, core));
+    }, attach);
   } finally {
     versionStop.fire = null;   // F2 #90: the run's stop is dead once runCommand leaves
     await watcher.stop();
+    if (timer !== null) clearInterval(timer);
+    (backstop as MarkerBackstop | null)?.stop();
+    if (markerWritten && stopKind === 'stop') await fs.unlink(marker).catch(() => undefined);   // R5-18: only the human's stop removes it
   }
+}
+
+/** Task 9 (A9-1, SEC-23): Liveness's production providers — enabledPlugins of the managed, local, project and user settings
+ *  (highest first), the SHA-256 of <dataDir>/ipc.key, and the running daemon script (the runtime copy it was spawned from). */
+function livenessProviders(fs: Fs, life: DaemonLife, shutdown: () => Promise<void>): ConstructorParameters<typeof Liveness>[1] {
+  const platform = process.platform;
+  const managed = platform === 'win32' ? 'C:\\Program Files\\ClaudeCode\\managed-settings.json'
+    : platform === 'darwin' ? '/Library/Application Support/ClaudeCode/managed-settings.json' : '/etc/claude-code/managed-settings.json';
+  const files = [managed, join(life.workTree, '.claude', 'settings.local.json'), join(life.workTree, '.claude', 'settings.json'),
+    join(claudeConfigDir(life.env, homedir(), platform), 'settings.json')];
+  const script = fileURLToPath(import.meta.url);
+  return {
+    pluginEnabled: life.opts.pluginEnabled ?? (() => pluginEnabledFromSettings(fs, files, livenessPluginId(life.pluginRoot))),
+    keyHash: life.opts.keyHash ?? (() => keyHashOf(fs, join(life.dataDir, 'ipc.key'))),
+    runtimeExists: life.opts.runtimeExists ?? (async () => (await fs.lstat(script)) !== null),
+    shutdown,
+  };
 }
 
 interface StopHooks { setStopNow(f: (() => void) | null): void; setWakeSleep(f: (() => void) | null): void; }

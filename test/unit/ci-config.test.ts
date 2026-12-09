@@ -288,7 +288,7 @@ test('ci.yml: each of the six legs runs sim:seeds --profile edits --seeds 6, --p
   // test job writes npm test's minutes right after it (its start recorded right before it).
   const lastStep = (j: string): string => j.slice(j.lastIndexOf('\n      - '));
   assert.match(lastStep(simJob), /^\n {6}- name: SIM minutes against the 20-minute leg budget\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}run: npx tsx tools\/sim\/leg-budget\.ts --report sim-seeds\.json\n*$/);
-  assert.match(testJob, /- name: npm test start\n {8}shell: bash\n {8}run: echo "NPM_TEST_START=\$\(date \+%s\)" >> "\$GITHUB_ENV"\n {6}- run: npm test\n {6}- name: npm test minutes\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}shell: bash\n {8}run: npx tsx tools\/sim\/leg-budget\.ts --npm-test-since "\$NPM_TEST_START"\n/, 'npm test\'s minutes: its start recorded right before it, the minutes step right after it');
+  assert.match(testJob, /- name: npm test start\n {8}shell: bash\n {8}run: echo "NPM_TEST_START=\$\(date \+%s\)" >> "\$GITHUB_ENV"\n {6}- run: npm test -- --shard \$\{\{ matrix\.shard \}\}\/8\n {6}- name: npm test minutes\n {8}if: \$\{\{ !cancelled\(\) \}\}\n {8}shell: bash\n {8}run: npx tsx tools\/sim\/leg-budget\.ts --npm-test-since "\$NPM_TEST_START"\n/, 'npm test\'s minutes: its start recorded right before it, the minutes step right after it');
   for (const j of [testJob, simJob]) assert.doesNotMatch(j, /continue-on-error/, 'the report steps exit 0 themselves');
   // The report script: over 20 minutes a warning annotation, exit 0 either way; its line goes to the job summary.
   const dir = mkdtempSync(join(tmpdir(), 'cowork-leg-budget-'));
@@ -319,6 +319,54 @@ test('ci.yml: each of the six legs runs sim:seeds --profile edits --seeds 6, --p
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** ci.yml's npm test shards (2026-12-09: public CI run 48279684846 cancelled the unsharded npm test at 90 min on every leg). */
+const NPM_TEST_SHARDS = 8;
+
+test('ci.yml: the test job runs npm test in 8 shards per os x node leg (--shard i/8, shards 1..8, together every file of npm test exactly once), lint, typecheck and sim:smoke once per leg in shard 1, build in every shard, under the same 90 minutes', async () => {
+  const y = read('.github/workflows/ci.yml');
+  const jobs = jobsOf(y);
+  const testJob = jobs.get('test')!;
+  const simJob = jobs.get('sim')!;
+  // The matrix: exactly the shards 1..n, beside os and node, and the job name says which.
+  const list = /^ {8}shard: \[([0-9, ]+)\]$/m.exec(testJob)?.[1];
+  assert.ok(list !== undefined, 'the test job has a shard dimension');
+  assert.deepEqual(list.split(',').map((x) => Number(x.trim())), Array.from({ length: NPM_TEST_SHARDS }, (_, k) => k + 1), 'shards 1..n, each once');
+  assert.match(testJob, /^ {8}node: \['20\.x', '24\.x'\]\n {8}shard: \[/m, 'the shards split every os x node leg');
+  assert.match(testJob, new RegExp(`^ {4}name: \\$\\{\\{ matrix\\.os \\}\\} / node \\$\\{\\{ matrix\\.node \\}\\} / shard \\$\\{\\{ matrix\\.shard \\}\\}/${NPM_TEST_SHARDS}$`, 'm'));
+  assert.doesNotMatch(simJob, /shard/, 'the sim job is not sharded');
+  // npm test with the matrix's shard of n, every shard; no other npm test step.
+  const tests = npmSteps(testJob).filter((c) => gate(c) === 'npm test');
+  assert.deepEqual(tests, [`npm test -- --shard \${{ matrix.shard }}/${NPM_TEST_SHARDS}`]);
+  // Each step's `if:` (none, or exactly `matrix.shard == 1`): lint, typecheck and sim:smoke once per leg, build and npm test in every shard.
+  const stepIf = (cmd: string): string | null => {
+    const at = testJob.indexOf(`run: ${cmd}\n`);
+    assert.ok(at >= 0, `the step: ${cmd}`);
+    const step = testJob.slice(testJob.lastIndexOf('\n      - ', at), at);
+    return /^ {8}if: (.*)$/m.exec(step)?.[1] ?? null;
+  };
+  for (const cmd of ['npm run lint', 'npm run typecheck', 'npm run sim:smoke']) assert.equal(stepIf(cmd), 'matrix.shard == 1', `${cmd} in shard 1`);
+  for (const cmd of ['npm ci', 'npm run build', `npm test -- --shard \${{ matrix.shard }}/${NPM_TEST_SHARDS}`]) assert.equal(stepIf(cmd), null, `${cmd} in every shard`);
+  // The shards together are npm test's whole file list, each file in one shard: run-tests' list (every *.test.ts under npm test's
+  // directories, sorted by code unit, recursively) split by shard.mjs.
+  const npmTest = scripts()['test'] ?? '';
+  assert.equal(npmTest, 'node tools/test/run-tests.mjs test/unit test/integration');
+  const collect = (dir: string, out: string[]): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+      if (e.isDirectory()) collect(join(dir, e.name), out);
+      else if (e.name.endsWith('.test.ts')) out.push(join(dir, e.name));
+    }
+  };
+  const all: string[] = [];
+  for (const d of ['test/unit', 'test/integration']) collect(fileURLToPath(new URL(d, REPO)), all);
+  const { shardFiles } = (await import(new URL('tools/test/shard.mjs', REPO).href)) as { shardFiles: (f: readonly string[], i: number, n: number) => string[] };
+  const parts = Array.from({ length: NPM_TEST_SHARDS }, (_, k) => shardFiles(all, k + 1, NPM_TEST_SHARDS));
+  assert.deepEqual(parts.flat().sort(), [...all].sort(), 'the shards together run every file once');
+  assert.ok(all.length > 600 && parts.every((p) => p.length > 0), `${all.length} files over ${NPM_TEST_SHARDS} non-empty shards`);
+  const runTests = read('tools/test/run-tests.mjs');
+  assert.match(runTests, /import \{ parseShard, shardFiles \} from '\.\/shard\.mjs';/);
+  assert.match(runTests, /const files = shard === null \? all : shardFiles\(all, shard\.i, shard\.n\);/, 'no --shard: every file, as before');
 });
 
 test('sim-exit.yml pr-set: on each OS and Node leg the 100-seed X-113 set — every merged non-edits profile at its fixed count (faults 15, holds 15), edits the remainder (70), --from 0 on Node 20 legs and --from 100 on Node 24 legs, --parallel 4 — so 200 seeds per OS, under measured timeouts, its report uploaded and its SIM minutes reported against the 20-minute leg budget (Ruling R3-51/55-A (c))', () => {

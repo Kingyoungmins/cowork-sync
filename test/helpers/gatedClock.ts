@@ -13,12 +13,18 @@ import { VirtualClock } from '../sim/vclock.js';
 export class GatedClock extends VirtualClock {
   private waiters: Array<{ at: number; resolve: () => void }> = [];
 
-  override sleep(ms: number): Promise<void> {
+  override sleep(ms: number, signal?: AbortSignal): Promise<void> {
     const now = this.monoMs();
     const at = now + Math.max(0, ms);
-    if (at <= now) return Promise.resolve();
+    if (at <= now || signal?.aborted === true) return Promise.resolve();
     return new Promise((resolve) => {
-      this.waiters.push({ at, resolve });
+      const w = { at, resolve };
+      this.waiters.push(w);
+      // Clock.sleep's optional signal (Plan 5 Task 13 fix round 1): an abort drops the sleep and resolves it at once.
+      signal?.addEventListener('abort', () => {
+        this.waiters = this.waiters.filter((x) => x !== w);
+        resolve();
+      }, { once: true });
     });
   }
 

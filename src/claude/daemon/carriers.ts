@@ -256,10 +256,10 @@ export function composeReply(kind: CarrierKind, items: readonly CarrierItem[], l
         reason = reasonWith(shown);
       }
       // F2 #15 (Ruling; found by the 06 test 31 fuzz): the reason is never cut below its code line
-      // ('[cowork-sync] <code>', or that many chars of a template reason). When the mandatory riders leave no room for
+      // ('[commonhold] <code>', or that many chars of a template reason). When the mandatory riders leave no room for
       // it beside the MORE line, the last mandatory rider yields too — counted in the MORE, its store row not listed, so
       // it stays pending for the next carrier (deferred, never suppressed) — and the K2/Stop cap holds (INV-CCI-CAP).
-      const floor = Math.min(reason.length, `[cowork-sync] ${block.code}`.length);
+      const floor = Math.min(reason.length, `[commonhold] ${block.code}`.length);
       while (pushed.length > 0 && floor + ridersLen() + 1 + moreText(overflow).length > cap) {
         pushed.pop();
         overflow++;
@@ -463,8 +463,9 @@ export function finishReply(r: HookRequest, d: ReplyDraft, ctx: DaemonCtx): Repl
       if (extraItem !== null && renderOf(extraItem, lang).length + 1 <= charsLeft) items.unshift(attr, extraItem);   // ATTRIBUTION first, then the extra
       else {
         // R2-E2/F05-04: a CLAIM_AHEAD item that does not fit collapses into the template-only T-AHEAD.more {k, file}
-        // inside the slot; other extra items are simply dropped (Plan 5 queues nothing; F05's waiting rule is Plan 6's).
+        // inside the slot; another extra item that does not fit goes back to the port (unfit: the late-slot queue requeues it).
         const ahead = extraItem !== null && extraItem.code === 'CLAIM_AHEAD' ? extraItem : attr.code === 'CLAIM_AHEAD' ? attr : null;
+        if (extraItem !== null && extraItem.code !== 'CLAIM_AHEAD') extra?.unfit?.(seatId, agentOf(r), extraItem);
         const slotItems: CarrierItem[] = [attr];
         if (ahead !== null) {
           const file = typeof ahead.params['file'] === 'string' ? ahead.params['file'] : '';
@@ -629,7 +630,12 @@ export function codeOnlyDigestOf(ctx: DaemonCtx): DigestPort {
 }
 
 /** F05 (Plan 6). V-10 (Plan 6's O-7). */
-export interface SlotExtraPort { postExtra(seatId: string, agentId: string | null, charsLeft: number, heldAttribClaimIds: readonly string[]): CarrierItem | null; }
+export interface SlotExtraPort {
+  postExtra(seatId: string, agentId: string | null, charsLeft: number, heldAttribClaimIds: readonly string[]): CarrierItem | null;
+  /** Optional (Task 12 fix round 1, item 7): the item postExtra returned did not fit the slot and was not collapsed, so the
+   *  port may keep it for a later PostToolUse (the late-slot queue requeues its own). */
+  unfit?(seatId: string, agentId: string | null, item: CarrierItem): void;
+}
 
 /** A7-10: thrown by composeReply in test builds when an item's code starts with UI_FLOW_LAST_. */
 export class CarrierCodeRefused extends Error {

@@ -195,7 +195,7 @@ test('the rehearsal against a file:// remote holding .cowork-test-repo runs gene
 }, async () => {
   const { root, cleanup } = await makeTempRoot('real-rehearsal');
   try {
-    const { remote, main } = await remoteWith(root, { [MARKER]: 'cowork-sync throwaway test repository\n', 'README.md': '# sandbox\n' });
+    const { remote, main } = await remoteWith(root, { [MARKER]: 'commonhold throwaway test repository\n', 'README.md': '# sandbox\n' });
     const txBefore = (await remote.readRefTxLog()).length;
     const log: string[] = [];
     const started = Date.now();
@@ -276,7 +276,7 @@ test('cleanup lists and deletes only refs/cowork-ci/<run_id>/* and refs/heads/ci
   const OTHER = '01TESTRUN2';
   const { root, cleanup } = await makeTempRoot('real-cleanup');
   try {
-    const { remote, main } = await remoteWith(root, { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const { remote, main } = await remoteWith(root, { [MARKER]: 'commonhold throwaway test repository\n' });
     const e = `ci%2F${RUN}%2Fmain`;
     const ofRun = [`refs/cowork-ci/${RUN}/${e}/board`, `refs/cowork-ci/${RUN}/${e}/code`, `refs/cowork-ci/${RUN}/${e}/displaced/0123456789ab`, `refs/heads/ci/${RUN}/main`];
     const others = [
@@ -407,7 +407,7 @@ test('twoCloneMain passes its env on to the git runner, as cleanupMain does, and
 
     // The cleanup CLI on a marked remote: lists and deletes the run's refs through the transport, printing the URL
     // without its userinfo, while every git call carried it.
-    const marked = await pushBranch(remote, root, 'marked', { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const marked = await pushBranch(remote, root, 'marked', { [MARKER]: 'commonhold throwaway test repository\n' });
     await must(runner, ['symbolic-ref', 'HEAD', 'refs/heads/marked'], remote.dir);
     const ofRun = [`refs/cowork-ci/${RUN}/x/board`, `refs/heads/ci/${RUN}/main`];
     for (const ref of ofRun) await must(runner, ['update-ref', ref, main], remote.dir);
@@ -436,7 +436,7 @@ test('the target check reads the default branch from the HEAD symref, not a hard
     const r1 = join(root, 'r1');
     await mkdir(r1, { recursive: true });
     const one = await createBareRemote(r1, runner, 'trunk');
-    const trunkHead = await pushBranch(one, r1, 'trunk', { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const trunkHead = await pushBranch(one, r1, 'trunk', { [MARKER]: 'commonhold throwaway test repository\n' });
     const t = await checkTestTarget(await scratchRepo(join(root, 's1'), runner), one.url);
     assert.deepEqual(t, { defaultRef: 'refs/heads/trunk', head: trunkHead });
 
@@ -457,7 +457,7 @@ test('cleanup leases each deletion on its listed oid, refuses a ref named twice,
   const RUN = '01TESTRUNLEASE';
   const { root, cleanup } = await makeTempRoot('real-lease');
   try {
-    const { remote, main } = await remoteWith(root, { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const { remote, main } = await remoteWith(root, { [MARKER]: 'commonhold throwaway test repository\n' });
     const other = await pushBranch(remote, root, 'other', { 'x.txt': 'another commit\n' });
     const board = `refs/cowork-ci/${RUN}/x/board`;
     const code = `refs/cowork-ci/${RUN}/x/code`;
@@ -617,7 +617,7 @@ test('a remote board rewritten during a scenario fails that scenario at once wit
   const RUN = '01TESTRUNINCIDENT';
   const { root, cleanup } = await makeTempRoot('real-incident');
   try {
-    const { remote, main } = await remoteWith(root, { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const { remote, main } = await remoteWith(root, { [MARKER]: 'commonhold throwaway test repository\n' });
     const boardRef = refNames(`ci/${RUN}/main`, testNamespace(RUN)).remoteBoard;
     let rewritten: Promise<number> | null = null;
     let failedAt = 0;
@@ -653,7 +653,7 @@ test('an environmental failure after the target check is TwoCloneFailed with a n
   const RUN = '01TESTRUNLEFT';
   const { root, cleanup } = await makeTempRoot('real-envfail');
   try {
-    const { remote, main } = await remoteWith(root, { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const { remote, main } = await remoteWith(root, { [MARKER]: 'commonhold throwaway test repository\n' });
     await must(runner, ['update-ref', `refs/cowork-ci/${RUN}/x/board`, main], remote.dir);
     const txBefore = (await remote.readRefTxLog()).length;
     await assert.rejects(twoCloneRun({ url: remote.url, root: join(root, 'run'), timeoutMs: 60_000, log: () => undefined, runId: RUN }), (e: unknown) =>
@@ -737,7 +737,7 @@ test('an interrupted run stops both loops with drain and releases both daemon lo
   const { root, cleanup } = await makeTempRoot('real-interrupt');
   const shim = await sshShim(root);
   try {
-    const { remote } = await remoteWith(root, { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const { remote } = await remoteWith(root, { [MARKER]: 'commonhold throwaway test repository\n' });
     const env = { ...process.env, ...shim.env };
     // Interrupted during the target check: TwoCloneInterrupted, nothing pushed.
     const early = new AbortController();
@@ -829,7 +829,7 @@ test('a remote URL holding a password (user:secret@) is refused with TEST_TARGET
 
     // A real remote holding the marker behind that transport: the library and the CLI refuse before any call, push or write.
     const pw = 'ssh://u:p@sandbox.invalid/remote.git';
-    const { remote } = await remoteWith(root, { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const { remote } = await remoteWith(root, { [MARKER]: 'commonhold throwaway test repository\n' });
     const txBefore = (await remote.readRefTxLog()).length;
     const refsBefore = await remote.refs();
     const env = { ...process.env, ...shim.env };
@@ -883,7 +883,7 @@ test("a remote URL with a login user and no password (https://user@host/x) reach
   const shown = 'https://sandbox.invalid/remote.git';
   const { root, cleanup } = await makeTempRoot('real-login');
   try {
-    const { remote } = await remoteWith(root, { [MARKER]: 'cowork-sync throwaway test repository\n' });
+    const { remote } = await remoteWith(root, { [MARKER]: 'commonhold throwaway test repository\n' });
     const cfg = join(root, 'global.gitconfig');
     await writeFile(cfg, '');
     await must(runner, ['config', '--file', cfg, `url.${remote.url}.insteadOf`, url], root);

@@ -38,15 +38,13 @@ const tryOr = <T>(f: () => T, otherwise: T): T => {
 };
 const exit = (code: number, stdout = '', stderr = ''): never => {
   const e = evidence;
-  if (e !== null) tryOr(() => mkdirSync(P.dirname(e.file), { recursive: true, mode: 0o700 }), undefined);
-  if (e !== null) tryOr(() => appendFileSync(e.file, e.line, { mode: 0o600 }), undefined);
+  if (e !== null) tryOr(() => mkdirSync(P.dirname(e.file), { recursive: true, mode: 0o700 }), undefined), tryOr(() => appendFileSync(e.file, e.line, { mode: 0o600 }), undefined);
   if (stdout !== '') tryOr(() => writeSync(1, stdout), 0);
   if (stderr !== '') tryOr(() => writeSync(2, stderr), 0);
   return process.exit(code);
 };
 const fail = (): never => (gating && !((typeof __COWORK_TEST_BUILD__ === 'undefined' || __COWORK_TEST_BUILD__) && env['COWORK_TEST_MUTANT'] === 'M08') ? exit(2, '', __COWORK_LOADER_TEXTS__.G4[lang]) : exit(0));
-process.on('uncaughtException', fail);
-process.on('unhandledRejection', fail);
+process.on('uncaughtException', fail).on('unhandledRejection', fail);
 
 // (1a, A4-13) Before stdin: the plugin data directory (resolveDataDir with CLAUDE_PLUGIN_ROOT or this bundle's dist/..; fail closed, SEC-20) and L_c
 // from user.json's language, else the OS locale (loaderLang), so a malformed stdin already renders in L_c.
@@ -66,15 +64,25 @@ const config = env['CLAUDE_CONFIG_DIR'];
 const rawDir = given ? (absolute(given) ? given : null) : id === null ? null : P.join(absolute(config) ? config : P.join(homedir(), '.claude'), 'plugins', 'data', id);
 const normDir = rawDir === null ? null : trimSep(P.normalize(rawDir));
 const dataDir = normDir !== null && absolute(normDir) ? normDir : null;
-const userLanguage = dataDir === null ? null : tryOr(() => JSON.parse(readFileSync(P.join(dataDir, 'user.json'), 'utf8').replace(/^\u{FEFF}/u, ''))?.language, null);
-const osLocale: string | null = tryOr(() => Intl.DateTimeFormat().resolvedOptions().locale, null);
-lang = ['en', 'ko', 'zh-CN', 'ja', 'fr', 'es'].includes(userLanguage) ? (userLanguage === 'ko' ? 'ko' : 'en') : osLocale !== null && /^ko(?:$|[-_.@])/i.test(osLocale) ? 'ko' : 'en';
-
-// The canonical root form and the walk to `.git` (synchronous node:fs; realRootProbe's exists/isDir/readText).
+// realRootProbe's exists/isDir/readText (synchronous node:fs), used by step 1b and by the walk to `.git` below.
 const exists = (p: string): boolean => tryOr(() => lstatSync(p, { throwIfNoEntry: false }) !== undefined, false);
 const isDir = (p: string): boolean => tryOr(() => lstatSync(p, { throwIfNoEntry: false })?.isDirectory() === true, false);
 const text = (p: string): string | null => tryOr(() => readFileSync(p, 'utf8'), null);
 const firstLine = (s: string | null): string => (s ?? '').split(/\r?\n/)[0] ?? '';
+// (1b) The rename's data directory migration (fix round 1; migrateDataDir of src/claude/client/spawn.ts): at SessionStart, before user.json is read
+// and whatever the repo's live state (after the old plugin is removed its daemon takes the live marker away), each of user.json and repos.json
+// missing here and a regular file in the sibling cowork-sync-cowork-sync is copied in with an exclusive create. Never over a file, never a delete.
+// A target that lstat cannot read counts as present (skipped); a source that lstat cannot read counts as absent.
+const legacy = dataDir !== null && event === 'SessionStart' && P.basename(dataDir) === 'commonhold-commonhold' ? P.join(P.dirname(dataDir), 'cowork-sync-cowork-sync') : null;
+if (legacy !== null && dataDir !== null && isDir(legacy)) for (const name of ['user.json', 'repos.json']) {
+  if (!tryOr(() => lstatSync(P.join(dataDir, name), { throwIfNoEntry: false }) !== undefined, true) && tryOr(() => lstatSync(P.join(legacy, name), { throwIfNoEntry: false })?.isFile() === true, false))
+    tryOr(() => mkdirSync(dataDir, { recursive: true, mode: 0o700 }), undefined), tryOr(() => writeFileSync(P.join(dataDir, name), readFileSync(P.join(legacy, name)), { flag: 'wx', mode: 0o600 }), undefined);
+}
+const userLanguage = dataDir === null ? null : tryOr(() => JSON.parse(readFileSync(P.join(dataDir, 'user.json'), 'utf8').replace(/^\u{FEFF}/u, ''))?.language, null);
+const osLocale: string | null = tryOr(() => Intl.DateTimeFormat().resolvedOptions().locale, null);
+lang = ['en', 'ko', 'zh-CN', 'ja', 'fr', 'es'].includes(userLanguage) ? (userLanguage === 'ko' ? 'ko' : 'en') : osLocale !== null && /^ko(?:$|[-_.@])/i.test(osLocale) ? 'ko' : 'en';
+
+// The canonical root form and the walk to `.git` (exists/isDir/text/firstLine are defined above step 1b).
 // p without trailing separators, a root ('/', 'C:\', '\\server\share\') excepted: the root, then the rest with its trailing separators cut.
 const strip = (p: string): string => P.parse(p).root + p.slice(P.parse(p).root.length).replace(win ? /[\\/]+$/ : /\/+$/, '');
 // realpath of the nearest ancestor that lstat finds and realpath resolves, then `rest` verbatim; a dangling or looping link (realpath ENOENT, ENOTDIR,
@@ -146,19 +154,18 @@ const run = async (): Promise<never> => {
   const repo = findRepo(canon(typeof file === 'string' ? P.resolve(json.cwd, file) : json.cwd));
   const context = (s: string): string => JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: s } });
   if (repo === null) return exit(0);
-  if ('note' in repo) return exit(0, repo.note !== null && (edit || event === 'SessionStart' || event === 'SubagentStart') ? context(`[cowork-sync] ${repo.note}`) : '');
+  if ('note' in repo) return exit(0, repo.note !== null && (edit || event === 'SessionStart' || event === 'SubagentStart') ? context(`[commonhold] ${repo.note}`) : '');
   // liveState: live iff <gitdir>/cowork/live names this root (sameRoot: case-insensitive on win32 and darwin); paused iff <gitdir>/cowork/paused too.
   const marker = text(`${repo.gitdir}/cowork/live`);
   const fold = (s: string): string => (win || process.platform === 'darwin' ? s.toLowerCase() : s);
   const state = marker === null || fold(firstLine(marker)) !== fold(repo.root) ? 'nonlive' : exists(`${repo.gitdir}/cowork/paused`) ? 'paused' : 'live';
   // (4) UserPromptExpansion of /cowork (R5-38): the pause/resume markers (without core.js) and, for an acting verb without a cws- nonce, the evidence record.
   let record: { args_sha256: string; mono_ns: string; prompt_id: string; seat_key: string; used: false; verb: string } | null = null;
-  if (event === 'UserPromptExpansion' && json.expansion_type === 'slash_command' && ['cowork', 'cowork-sync:cowork'].includes(json.command_name)) {
+  if (event === 'UserPromptExpansion' && json.expansion_type === 'slash_command' && ['cowork', 'commonhold:cowork', 'cowork-sync:cowork'].includes(json.command_name)) {
     const words = shellWords(typeof json.command_args === 'string' ? json.command_args : '');
     const verb = words[0] ?? '';
     const paused = `${repo.gitdir}/cowork/paused`;
-    if (verb === 'pause') tryOr(() => mkdirSync(P.dirname(paused), { recursive: true }), undefined);
-    if (verb === 'pause') tryOr(() => writeFileSync(paused, '', { flag: 'wx' }), undefined);
+    if (verb === 'pause') tryOr(() => mkdirSync(P.dirname(paused), { recursive: true }), undefined), tryOr(() => writeFileSync(paused, '', { flag: 'wx' }), undefined);
     if (verb === 'resume') tryOr(() => unlinkSync(paused), undefined);
     const acting = ['start', 'stop', 'pause', 'resume', 'save', 'done', 'resolve', 'review', 'revert', 'release', 'recover', 'uninstall'].includes(verb);
     if (typeof json.prompt_id === 'string' && acting && !(typeof json.prompt === 'string' && /cws-[0-9a-f]{16}/.test(json.prompt))) {
@@ -181,5 +188,5 @@ const run = async (): Promise<never> => {
   return exit(outcome.exit);
 };
 
-if (event === '--version') process.stdout.write('cowork-sync hook ' + __COWORK_VERSION__ + '\n');
+if (event === '--version') process.stdout.write('commonhold hook ' + __COWORK_VERSION__ + '\n');
 else if (event !== undefined) void run().catch(fail);

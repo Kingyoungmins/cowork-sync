@@ -24,6 +24,7 @@ import { LeaseTable } from '../../src/claude/daemon/leases.js';
 import { TurnOrigin } from '../../src/claude/daemon/turns.js';
 import { ReadSets } from '../../src/claude/daemon/post.js';
 import { registerTicker } from '../../src/claude/daemon/pipeline.js';
+import { handleTool } from '../../src/claude/daemon/mcpTools.js';
 import { Engine } from '../../src/engine/loop.js';
 import type { EngineCore } from '../../src/engine/core.js';
 import type { StatusJson } from '../../src/engine/status.js';
@@ -232,7 +233,9 @@ test('A5-5 hot-path and pre-wired stub members answer their neutrals through the
   assert.equal(ctx.transitions.observe({ state: 'ok', freeze_reasons: [], publish_pause: null } as never, 1), undefined);
   assert.deepEqual(ctx.leases.openFor(S), { inflight: 0, txns: 0 });
   assert.deepEqual(ctx.leases.releaseSeat(S, {}, 'seat_end'), []);
-  assert.equal(ctx.checkpoints.attachEngine(undefined as never), undefined);
+  // EditCheckpoints.attachEngine's neutral (void) was the Task 5 stub's (A5-5: "with every Task 5 stub in place"). Task 13
+  // replaced the stub with the real coordinator, whose attachEngine(engine: Engine) subscribes that engine and needs one; its
+  // only caller, ClaudeDaemon.attach, passes a real engine. Its void answer is pinned there, in the attach cell below.
   assert.ok(ctx.signals.send({ kind: 'activity', seat: S, activity: 'IDLE' }) instanceof Promise);   // I-1 (R-F2-5, F2 #32 #62): send answers the resolved promise, never undefined (PC 2's lost A5-5 pin fix, restored from wip/pc1/a2-t6-signals)
   assert.equal(ctx.ring.onResult(N1, 'sent'), undefined);
   assert.equal(ctx.turns.onOtherHook({} as never, null), undefined);
@@ -265,11 +268,13 @@ test('attach calls convertLeftovers before attachEngine and binds the engine vie
   shadows.convertLeftovers = async () => { order.push('convertLeftovers'); return originalConvert(); };
   const checkpoints = ctx.checkpoints as unknown as { attachEngine: (e: unknown) => void };
   const originalAttach = checkpoints.attachEngine.bind(checkpoints);
-  checkpoints.attachEngine = (e: unknown) => { order.push('attachEngine'); originalAttach(e); };
+  const answers: unknown[] = [];
+  checkpoints.attachEngine = (e: unknown) => { order.push('attachEngine'); answers.push(originalAttach(e)); };
   const fx = await makeEngines('comp-attach', { n: 1, engineDeps: () => daemon.engineDeps });
   const peer = fx.peers[0];
   await daemon.attach(peer.engine, peer.core);
   assert.ok(order.indexOf('convertLeftovers') < order.indexOf('attachEngine'), `attach order: ${order.join(',')}`);
+  assert.deepEqual(answers, [undefined], 'the real EditCheckpoints.attachEngine runs once per attach and answers void (A5-5, moved from the stub cell)');
   assert.equal(daemon.ctx.engine.peer(), peer.core.peerId);
   await fx.cleanup();
   await cleanup();
@@ -618,6 +623,40 @@ test('a seat\'s end drops its BudgetMeter window: the meter keeps no window for 
   await ctx.seats.end(seat, 'mcp_eof');
   assert.equal(ctx.meter.sizeForTest(), 0);
   await cleanup();
+});
+
+test('through the composition tickers: an MCP tool call with no hook is NO_HOOKS at 10 s, not later; a freeze transition that never settles blocks no ticker (Task 9 review minors)', async () => {
+  const sched = new FireScheduler();
+  const { daemon, ctx, clock, cleanup } = await makeDaemon({ scheduler: sched, pidAlive: () => true });
+  const fx = await makeEngines('comp-nohooks', { n: 1, engineDeps: () => daemon.engineDeps });
+  try {
+    const engine = fx.peers[0]!.engine;
+    await daemon.attach(engine, fx.peers[0]!.core);
+    let freezeCalls = 0;
+    (engine as unknown as { setFreezeReason: () => Promise<void> }).setFreezeReason = () => { freezeCalls += 1; return new Promise<void>(() => undefined); };
+    recordTicks(ctx);
+    resetTick('off');
+    await sched.runUntil(clock, clock.monoMs() + 2_300);   // the ticker loop is running; the 5 s cadence of the full tick has started
+    const seat = ctx.seats.fromHello(helloOf(S));
+    const t = clock.monoMs();
+    // Through Task 14's tool handler (the real health path, not a direct onMcpToolCall).
+    assert.equal(typeof (await handleTool(seat, 'cowork_status', {}, ctx)).text, 'string');
+    await sched.runUntil(clock, t + 9_900);
+    assert.equal(seat.wiring, 'FULL', 'no NO_HOOKS before 10 s');
+    await sched.runUntil(clock, t + 10_000);
+    assert.equal(seat.wiring, 'NO_HOOKS', 'NO_HOOKS at 10 s exactly');
+    assert.equal(freezeCalls, 1, 'the freeze was asked for');
+    const from = tick.log.length;
+    await sched.runUntil(clock, t + 13_000);
+    const ids = tick.log.slice(from).map((e) => e.id);
+    assert.ok(ids.filter((id) => id === 'engineView').length >= 2, `the tickers after seats keep running while the freeze hangs: ${JSON.stringify(ids)}`);
+    assert.deepEqual(sched.rejections, []);
+  } finally {
+    resetTick('off');
+    await daemon.close('removal');
+    await fx.cleanup();
+    await cleanup();
+  }
 });
 
 test('tickers run in TICK_ORDER once per second, one run at a time (plan 2725, F2 #39)', async () => {

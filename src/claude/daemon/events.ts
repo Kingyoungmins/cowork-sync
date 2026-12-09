@@ -381,7 +381,10 @@ export function routeHoldCode(r: HoldCodeRaise, ctx: DaemonCtx): string[] {
       if (holdId === '') return [];
       if (!ctx.events.markOnce('mirror', holdId)) return [];         // once per hold id (glossary §25.2 item 9)
       const rec = ctx.engine.registry().get(holdId);
-      const originSeat = seatOfCs(rec?.origin ?? '');
+      // Task 12 (06 test 16): a seat record's origin is the bare seat id (Plan 3's seatOfCs(csId), as K2/K3 PINs carry it);
+      // the CS form '<seat>/<n>' is read too.
+      const origin = rec?.origin ?? '';
+      const originSeat = /^[0-9a-f]{32}$/.test(origin) ? origin : seatOfCs(origin);
       const rid = rec?.id ?? holdId;
       if (originSeat === null || ended(originSeat)) {
         return [ctx.events.addFirst({ code: r.code, params: { rid }, family: 'note', mandatory: false, slot: 'context' })];

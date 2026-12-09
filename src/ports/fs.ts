@@ -6,7 +6,7 @@
 // RootProbe/realRootProbe (Plan 5 A1-6, X-63; written by Plan 8a Task 7 at Plan 5's declared signatures, verify pass V-12):
 // the synchronous probe of the canonical root form (src/data/canonRoot.ts), declared here because src/ports may not import
 // src/data.
-import { lstatSync, promises as fsp, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, promises as fsp, readFileSync, realpathSync, watch as nodeWatch } from 'node:fs';
 
 export interface FsStat {
   size: number;
@@ -71,6 +71,9 @@ export interface Fs {
   freeBytes(dir: string): Promise<number | null>;
   /** chmod (ruling P2-EXECBIT: the writer sets or clears the owner-exec bit of what it writes); ENOENT propagates. On Windows only the read-only flag follows the mode. */
   chmod(p: string, mode: number): Promise<void>;
+  /** Plan 5 Task 11 fix round 1 (additive, optional for doubles): fsync a directory so a file just created in it survives a crash
+   *  (POSIX: open the directory, fsync, close). No-op on Windows, where a directory cannot be opened for fsync. */
+  fsyncDir?(p: string): Promise<void>;
 }
 
 function hasCode(e: unknown, code: string): boolean {
@@ -195,6 +198,16 @@ export const realFs: Fs = {
   async rmrf(p: string): Promise<void> {
     await fsp.rm(p, { recursive: true, force: true, maxRetries: 3 });
   },
+
+  async fsyncDir(p: string): Promise<void> {
+    if (process.platform === 'win32') return;
+    const h = await fsp.open(p, 'r');
+    try {
+      await h.sync();
+    } finally {
+      await h.close();
+    }
+  },
 };
 
 /** A1-6 (Plan 5 Task 1; X-63): the canonical-root probe; src/data/canonRoot.ts imports and re-exports it. */
@@ -229,3 +242,23 @@ export const realRootProbe: RootProbe = {
     }
   },
 };
+
+/** A9-2 / A14-1 (Plan 5 Tasks 9, 14; X5-43, X5-46): node:fs.watch of one path, the only fs.watch in src (L-FS-PORT). cb runs on
+ *  every change event of the path (a directory's entries included); the returned function closes the watcher. The watcher does
+ *  not keep the process alive and its errors are swallowed (a caller keeps its own polling check); a path that cannot be
+ *  watched throws. The Fs interface gains no watch member: callers take a watch function, tests pass their own. */
+export function realWatch(p: string, cb: () => void): () => void {
+  const w = nodeWatch(p, { persistent: false }, () => { cb(); });
+  w.on('error', () => undefined);
+  return () => { w.close(); };
+}
+
+/** realWatch for a caller with its own polling re-check (the MCP server's live-marker watch, A14-1): a path that cannot be
+ *  watched (absent, no permission) gives a no-op closer instead of a throw, so the re-check alone sees the marker. */
+export function realWatchOrNone(p: string, cb: () => void): () => void {
+  try {
+    return realWatch(p, cb);
+  } catch {
+    return () => undefined;
+  }
+}

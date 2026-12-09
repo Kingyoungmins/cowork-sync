@@ -68,7 +68,7 @@ test('cowork start → status → stop: a refused start relays the daemon\'s ref
     const b = spawnSync(process.execPath, [join(repoRoot, 'tools', 'build', 'build.mjs'), '--outdir', join(plugin, 'dist')], { cwd: repoRoot, encoding: 'utf8' });
     assert.equal(b.status, 0, b.stderr);
     const v = await cli(plugin, ['--version'], root);
-    assert.equal(v.out, `cowork-sync cli ${PLUGIN_VERSION}\n`);
+    assert.equal(v.out, `commonhold cli ${PLUGIN_VERSION}\n`);
 
     const remote = await createBareRemote(root, runner);
     await seedRemote(remote, root, runner, { 'README.md': Buffer.from('# cli\n'), 'a.txt': Buffer.from('a\n') });
@@ -91,31 +91,31 @@ test('cowork start → status → stop: a refused start relays the daemon\'s ref
     // Uncommitted work at the first start: the daemon refuses START_PREVIEW; its next line names this CLI's start.
     const preview = await cli(plugin, ['start'], sub);
     assert.equal(preview.code, 1, `${preview.out}\n${preview.err}`);
-    assert.match(preview.err, /^cowork-sync: the daemon did not start; it said:\nSTART_PREVIEW \{/);
+    assert.match(preview.err, /^commonhold: the daemon did not start; it said:\nSTART_PREVIEW \{/);
     assert.match(preview.err, /next: node ".*cli\.js" start --publish=all to share the local work, or node ".*cli\.js" start --publish=none to hold it/);
     assert.equal(await exists(join(coworkDir, 'daemon.lock')), false, 'the refused daemon released its lock');
 
     // Started in the background (from a subfolder: the clone's top folder is found).
     const started = await cli(plugin, ['start', '--publish=all', '--name', 'Ann'], sub);
     assert.equal(started.code, 0, `${started.out}\n${started.err}`);
-    assert.match(started.out, /^cowork-sync: sync started on main \(genesis\); the daemon keeps running in the background\.\nnext: node ".*cli\.js" status\n$/);
+    assert.match(started.out, /^commonhold: sync started on main \(genesis\); the daemon keeps running in the background\.\nnext: node ".*cli\.js" status\n$/);
     assert.equal(await exists(join(coworkDir, 'daemon.lock')), true, 'the daemon holds its lock after the CLI exited');
 
     await waitFor('state ok', async () => /state: ok/.test((await cli(plugin, ['status'], c1.dir)).out));
     const st = await cli(plugin, ['status'], c1.dir);
     assert.equal(st.code, 0, st.out);
-    assert.match(st.out, /^cowork-sync: running on main as peer [0-9a-f]{8} \(state: ok\)\n/);
+    assert.match(st.out, /^commonhold: running on main as peer [0-9a-f]{8} \(state: ok\)\n/);
     assert.match(st.out, /\n {2}peers: {9}Ann \(this clone\)\n/);
     assert.match(st.out, /\n {2}waiting: {7}\d+ ready to publish, \d+ open, \d+ incoming, \d+ held\n/);
     assert.match(st.out, /\n {2}files: .*status\.json and .*daemon-0\.jsonl\n$/);
 
     const again = await cli(plugin, ['start'], c1.dir);
     assert.equal(again.code, 0);
-    assert.match(again.out, /^cowork-sync: sync already runs in this clone\.\ncowork-sync: running on main/);
+    assert.match(again.out, /^commonhold: sync already runs in this clone\.\ncommonhold: running on main/);
 
     const stopped = await cli(plugin, ['stop'], c1.dir);
     assert.equal(stopped.code, 0, `${stopped.out}\n${stopped.err}`);
-    assert.match(stopped.out, /^cowork-sync: sync stopped; your files stay as they are\.\nnext: node ".*cli\.js" start\n$/);
+    assert.match(stopped.out, /^commonhold: sync stopped; your files stay as they are\.\nnext: node ".*cli\.js" start\n$/);
     assert.equal(await exists(join(coworkDir, 'daemon.lock')), false, 'the lock is released');
     const status = JSON.parse(await readFile(join(coworkDir, 'status.json'), 'utf8')) as { state: string };
     assert.equal(status.state, 'down');
@@ -123,10 +123,10 @@ test('cowork start → status → stop: a refused start relays the daemon\'s ref
 
     const down = await cli(plugin, ['status'], c1.dir);
     assert.equal(down.code, 1);
-    assert.match(down.out, /^cowork-sync: not running in this clone \(last state on main: down\)\nnext: node ".*cli\.js" start\n/);
+    assert.match(down.out, /^commonhold: not running in this clone \(last state on main: down\)\nnext: node ".*cli\.js" start\n/);
     const twice = await cli(plugin, ['stop'], c1.dir);
     assert.equal(twice.code, 0);
-    assert.match(twice.out, /^cowork-sync: sync is not running in this clone\./);
+    assert.match(twice.out, /^commonhold: sync is not running in this clone\./);
     assert.match(await readFile(join(coworkDir, 'log', 'daemon-0.jsonl'), 'utf8'), /"DAEMON_START"/);
   } finally {
     // A daemon this test started and did not stop is asked to stop (never killed by its pid) before the folder goes.

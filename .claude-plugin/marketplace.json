@@ -1,21 +1,21 @@
 {
-  "name": "cowork-sync",
+  "name": "commonhold",
   "owner": {
     "name": "Youngmin Seo"
   },
   "description": "commonhold: live sync of one git branch's working tree between teammates' clones, through the git remote only.",
   "plugins": [
     {
-      "name": "cowork-sync",
+      "name": "commonhold",
       "source": {
         "source": "git-subdir",
-        "url": "https://github.com/Kingyoungmins/cowork-sync.git",
+        "url": "https://github.com/Kingyoungmins/commonhold.git",
         "path": "plugin",
         "ref": "v0.2.0-preview"
       },
-      "description": "commonhold - live sync of one git branch's working tree between teammates' clones, through the project's own git remote. Preview: the sync engine with /cowork-sync:cowork start, status, stop and view.",
+      "description": "commonhold - live sync of one git branch's working tree between teammates' clones, through the project's own git remote. Preview: the sync engine with /commonhold:cowork start, status, stop and view.",
       "category": "development",
-      "homepage": "https://github.com/Kingyoungmins/cowork-sync",
+      "homepage": "https://github.com/Kingyoungmins/commonhold",
       "license": "FSL-1.1-ALv2"
     }
   ]

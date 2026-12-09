@@ -135,7 +135,7 @@ test('the user settings layer is the Claude config directory\'s: CLAUDE_CONFIG_D
   // staticPolicyCheck: the user-scope hits come from <CLAUDE_CONFIG_DIR>/settings.json, and <home>/.claude/settings.json is not read.
   const home = '/home/me';
   const repo = '/repo';
-  const files = { ...policyFiles('linux', home, repo), '/cfg/settings.json': Buffer.from('{"disableAllHooks": true, "enabledPlugins": {"cowork-sync@test-market": false}}') };
+  const files = { ...policyFiles('linux', home, repo), '/cfg/settings.json': Buffer.from('{"disableAllHooks": true, "enabledPlugins": {"commonhold@test-market": false}}') };
   const fs = new FaultFs(memFs(files));
   const hits = await staticPolicyCheck(repo, { fs, platform: 'linux', home, env: { CLAUDE_CONFIG_DIR: '/cfg' } });
   assert.deepEqual(hits.filter((h) => h.scope === 'user'), [
@@ -151,7 +151,7 @@ test('the user settings layer is the Claude config directory\'s: CLAUDE_CONFIG_D
   const win = await staticPolicyCheck('C:\\repo', { fs: memFs(winFiles), platform: 'win32', home: 'C:\\Users\\me', env: { claude_config_dir: 'D:\\cfg' } });
   assert.deepEqual(win.filter((h) => h.scope === 'user').map((h) => h.file), ['D:\\cfg\\settings.json']);
 
-  // checkInstallScope: cowork-sync enabled in <CLAUDE_CONFIG_DIR>/settings.json is user scope ('ok'), even beside a project enable; enabled only in
+  // checkInstallScope: commonhold enabled in <CLAUDE_CONFIG_DIR>/settings.json is user scope ('ok'), even beside a project enable; enabled only in
   // <home>/.claude/settings.json while the variable is set, that file is not the user layer.
   const P = process.platform === 'win32' ? win32 : posix;
   const h = process.platform === 'win32' ? 'C:\\Users\\me' : '/home/me';

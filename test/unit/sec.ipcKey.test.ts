@@ -164,7 +164,7 @@ test("ipc.key with mode 0644 or an Everyone ACE refuses SEC_REFUSE_IPC_ACL; a ko
   const whoami = readFileSync(path.join(FIX, 'whoami-ko-KR.utf8.csv'));
   for (const [sddl, want] of [[SDDL['userOnly'], { ok: true, key: K }], [`${SDDL['userOnly']}(A;;FR;;;WD)`, REFUSE]] as const) {
     const fs = new MemFs(0);
-    const dir = 'C:\\Users\\\u{D64D}\u{AE38}\u{B3D9}\\.claude\\plugins\\data\\cowork-sync-test-market';
+    const dir = 'C:\\Users\\\u{D64D}\u{AE38}\u{B3D9}\\.claude\\plugins\\data\\commonhold-test-market';
     fs.put(dir, { kind: 'dir' });
     fs.put(`${dir}\\ipc.key`, { kind: 'file', data: K, mode: 0o100666 });
     const acl = createWinAcl(async (file) => ({ code: 0, stdout: file === 'whoami' ? whoami : Buffer.from(`${sddl}\r\n`) }));
@@ -374,11 +374,11 @@ test('a process without CLAUDE_PLUGIN_DATA reads the key only from the derived d
   const tmp = await makeTempRoot('ipckey-derived');
   t.after(tmp.cleanup);
   const home = path.join(tmp.root, 'home');
-  const pluginRoot = path.join(home, '.claude', 'plugins', 'cache', 'test-market', 'cowork-sync', '0.6.0');
+  const pluginRoot = path.join(home, '.claude', 'plugins', 'cache', 'test-market', 'commonhold', '0.6.0');
   const platform = process.platform;
   const env = { CLAUDE_PLUGIN_ROOT: pluginRoot };   // no CLAUDE_PLUGIN_DATA
   const dataDir = resolveDataDir(env, home, platform)!;
-  assert.equal(dataDir, path.join(home, '.claude', 'plugins', 'data', 'cowork-sync-test-market'));
+  assert.equal(dataDir, path.join(home, '.claude', 'plugins', 'data', 'commonhold-test-market'));
   const keyPath = path.join(dataDir, 'ipc.key');
   const sddl = { value: SDDL['userOnly'] as string };
   const d = (fs: Fs): KeyDeps => ({ fs, random: seededRandom('k'), platform, uid: platform === 'win32' ? null : (process.getuid?.() ?? null),

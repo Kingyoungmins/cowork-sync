@@ -79,7 +79,7 @@ import {
   FOLD_MISSING_STATUS_MS, prepareIteration, pushStatesOf, readmitApply, tickInputOf, type EngineCore, type IterationCtx,
 } from './core.js';
 import { buildFlowInputs, hasShadow, type EngineFlowInputs } from './flowInputs.js';
-import { captureStep, queueSignal, writeCsCache } from './csStep.js';
+import { captureStep, onCandidateSettled as subscribeSettled, onCaptureTaken as subscribeTaken, queueSignal, writeCsCache, type CandidateSettled, type CaptureTaken } from './csStep.js';
 import { portabilityStep, repairDue } from './dataRecords.js';
 import { breakerTick, revertStep } from './detect.js';
 import { detectStep, eolBomCreate, holdAges, holdStatusInputs, maskOf, maskStep, noteEffect, recordStep, settleHoldCode, timerStep } from './holdSteps.js';
@@ -342,6 +342,9 @@ export class Engine {
    */
   private owed: { sinceMono: number; force: boolean; logged: boolean } | null = null;
   private freshRequested = false;
+  /** Task 11 (A11-3): freshFetch callers — fetched = a fetch that completed after the call succeeded, resolved after its iteration's
+   *  fold (settleFresh). */
+  private freshWaiters: Array<{ fetched: boolean; resolve: () => void }> = [];
   private wake: (() => void) | null = null;
   /** The completed (non-deferred) fetches of the current operation, told by the Fetcher's hook (Engine.create). */
   private views: FetchView[] = [];
@@ -403,6 +406,7 @@ export class Engine {
     const core = await createEngineCore(deps, {
       onFetched: (v) => {
         engine?.views.push(v);
+        engine?.freshFetched(v);
       },
     });
     engine = new Engine(core);
@@ -513,6 +517,50 @@ export class Engine {
     this.wake?.();
   }
 
+  /**
+   * Plan 5 Task 11 (A11-3, X-77; ENG-13 (a)), beside the landed requestFreshFetch(): void, which is unchanged: resolves after a fetch
+   * that COMPLETED after this call succeeded and the iteration that awaited it finished its fold. Fix round 1 (Ruling: the spec over
+   * the plan's X5-07 line, 06 §3.6.3 "starts (or joins)", ENG-13, 01-engine test 48): a call during a fetch joins that fetch and
+   * starts none of its own; a joined flight that rejects (a local failure) re-arms the request, so the next iteration fetches for
+   * it; with nothing in flight the next iteration fetches at once (forced, inside the spacing; never two fetches at once).
+   * Concurrent callers share the fetch; a failed fetch (the remote unreachable) resolves nothing, so the promise stays pending (the
+   * caller's own timer decides) — `signal` aborted (that timer fired) removes the waiter.
+   */
+  freshFetch(signal?: AbortSignal): Promise<void> {
+    return new Promise<void>((resolve) => {
+      if (signal?.aborted === true) return;
+      const w = { fetched: false, resolve };
+      this.freshWaiters.push(w);
+      signal?.addEventListener('abort', () => { this.freshWaiters = this.freshWaiters.filter((x) => x !== w); }, { once: true });
+      if (this.core.fetcher.inFlight()) {
+        // The single flight's promise (Fetcher.fetch during a flight starts nothing).
+        this.core.fetcher.fetch().catch(() => {
+          if (!this.freshWaiters.includes(w) || w.fetched) return;
+          this.freshRequested = true;
+          this.wake?.();
+        });
+        return;
+      }
+      this.freshRequested = true;
+      this.wake?.();
+    });
+  }
+
+  /** The Fetcher's completed-fetch hook for freshFetch: every waiting call counts a successful completion (it completed after the call). */
+  private freshFetched(v: FetchView): void {
+    if (!v.ok) return;
+    for (const w of this.freshWaiters) w.fetched = true;
+  }
+
+  /** After an iteration's prepare (its fetch and fold): the waiters whose fetch completed resolve. */
+  private settleFresh(folded: boolean): void {
+    if (!folded) return;
+    const done = this.freshWaiters.filter((w) => w.fetched);
+    if (done.length === 0) return;
+    this.freshWaiters = this.freshWaiters.filter((w) => !w.fetched);
+    for (const w of done) w.resolve();
+  }
+
   /** The human-typed recover as a request inside the running daemon (queued behind the iteration in flight) or in a `daemon.js recover` process; daemon.lock held either way. */
   recover(confirm: string | null): Promise<RecoverResult> {
     return this.exclusive(() => this.cacheAfter(async () => {
@@ -568,6 +616,7 @@ export class Engine {
       const prepare = async (paths: readonly string[], forceFetch: boolean): Promise<IterationCtx | ResolveResult> => {
         this.views = [];
         const p = await prepareIteration(core, ++this.n, { materialize: false, forceFetch, fetchFoldOnly, holdPaths: new Set(paths) });
+        this.settleFresh(p.ok);   // Task 11 (A11-3): freshFetch waiters whose fetch completed resolve after its fold
         if (p.ok) {
           // Final review F11: its tick and its hold-path materialization meet step D before resolve() decides anything.
           await detectOutOfLoop(core, p.it);
@@ -822,6 +871,41 @@ export class Engine {
   }
 
   /**
+   * Plan 5 Task 9 (XP-01, BL2-10, glossary §8; the R-27 pattern of setEpochFreeze): FREEZE `reason` set or lifted by one state
+   * transition of meta.freeze_reasons with one board-only freeze/unfreeze event queued (reason_code = the reason), then status.json.
+   * Queued behind the operation in flight; a call that changes nothing (already set, already lifted, or no state yet) makes no CAS
+   * and queues nothing. While the reason is set the loop's generic freeze rules apply: fetch and fold continue, no code publish, no
+   * daemon-initiated working-tree write, the board-only ops (the freeze event, seat_end, release, hold mirrors) leave and every other
+   * op (seat_start) waits in the outbox.
+   */
+  setFreezeReason(reason: 'NOHOOKS', on: boolean, cause: string): Promise<void> {
+    return this.exclusive(async () => {
+      const core = this.core;
+      const view = core.view;
+      if (view === null || view.meta.freeze_reasons.includes(reason) === on) return;
+      const reasons: FreezeReason[] = on ? [...view.meta.freeze_reasons, reason] : view.meta.freeze_reasons.filter((r) => r !== reason);
+      core.outbox.add({ type: 'event', cid: '', kind: on ? 'freeze' : 'unfreeze', refs: [], reason_code: reason });
+      const fp = foldPatch(core);
+      await core.commit({ meta: { ...view.meta, ...(fp?.meta ?? {}), freeze_reasons: reasons, outbox: core.outbox.toJson() }, ...(fp !== null ? { fold: fp.fold } : {}) });
+      if (on) this.event('warn', 'FROZEN', { reasons: [reason], cause });
+      else this.event('info', 'UNFROZEN', { reasons: [reason], cause });
+      await this.writeStatus();
+    });
+  }
+
+  /**
+   * Plan 5 Task 9 (additive; CCI-51): one start-time daemon event — logged and shown as status.json's message_code by the
+   * status write that follows (DAEMON_DIED_WITH_HOST, written once at start by src/daemon/run.ts). Queued behind the
+   * operation in flight; it changes no state.
+   */
+  announce(code: string, params: Record<string, Json> = {}): Promise<void> {
+    return this.exclusive(async () => {
+      this.event('warn', code, params);
+      await this.writeStatus();
+    });
+  }
+
+  /**
    * HLD-62 / HLD-63 step 2 for Plan 7's stop (Plan 3 Task 12b, R3-45): queued behind the operation in flight, one fetch and fold (a
    * fetch-and-fold-only prepareIteration: no ring sweep, tick or materialization), then escalation.ts's durabilityReport against the
    * fetched board tip. A fold that cannot be had (an incident: no trusted TIP) reports against the last folded board of the state.
@@ -832,6 +916,7 @@ export class Engine {
       if (!this.started || core.view === null) throw new Error('Engine.durabilityReport: start() has not succeeded');
       this.views = [];
       const p = await prepareIteration(core, ++this.n, { materialize: false, forceFetch: true, fetchFoldOnly: true });
+      this.settleFresh(p.ok);   // Task 11 (A11-3): freshFetch waiters whose fetch completed resolve after its fold
       if (p.ok) return durabilityReport(core, p.it);
       const fp = foldPatch(core);
       return durabilityOn(core, fp?.fold ?? core.view.fold, fp?.meta.fold_board ?? core.view.meta.fold_board);
@@ -859,6 +944,7 @@ export class Engine {
       if (obs.indexLock.present || epochVerdict(obs, core.view.meta.expected_epoch) === 'FREEZE') return all;
       this.views = [];
       const p = await prepareIteration(core, ++this.n, { materialize: false, forceFetch: false, holdPaths: new Set(candidates.flatMap((r) => r.paths)) });
+      this.settleFresh(p.ok);   // Task 11 (A11-3): freshFetch waiters whose fetch completed resolve after its fold
       if (!p.ok) return all;
       const head = core.holds.head();
       // Final review F11: step D on this tick and materialization before any park reads its S_disk; a revert record it makes on a candidate's
@@ -879,6 +965,7 @@ export class Engine {
           if (attempt > 0) await core.deps.ports.clock.sleep(Math.max(SHRINK_STABLE_MS, DELETE_CONFIRM_MS));
           this.views = [];
           const q = await prepareIteration(core, ++this.n, { materialize: false, forceFetch: false, holdPaths: new Set(paths) });
+          this.settleFresh(q.ok);   // Task 11 (A11-3): freshFetch waiters whose fetch completed resolve after its fold
           if (!q.ok) return null;
           await detectOutOfLoop(core, q.it);
           last = q.it;
@@ -967,6 +1054,7 @@ export class Engine {
     // loop iteration only (fix round 1, minor c): s6Step runs in timerStep, which an out-of-cycle iteration (steps 0–4) never reaches.
     const holdPaths = captureAllowed ? new Set([...repairDue(core), ...(oneShot ? [] : await s6Due(core))]) : new Set<string>();
     const prepared = await prepareIteration(core, n, { materialize, forceFetch: force, fetchFoldOnly, leaseIdleMs, ...(holdPaths.size > 0 ? { holdPaths } : {}) });
+    this.settleFresh(prepared.ok);   // Task 11 (A11-3): freshFetch waiters whose fetch completed resolve after its fold
     // LIF-39 / ENG-16: a suspend is answered only by a fetch that succeeded (a fresh fold); until one has, no apply or
     // publish decision is made — and captures go on (LIF-38), also while the remote stays away for a whole backoff. A
     // forced fetch that completed and failed (the remote unreachable, or a LOCAL failure such as a stale ref lock, which
@@ -1287,6 +1375,7 @@ export class Engine {
     const core = this.core;
     if (!captureDue(core) || core.deps.lease.idleMs() >= LEASE_STOP_SYNC_MS) return;
     const prepared = await prepareIteration(core, 0, { materialize: true, forceFetch: true });
+    this.settleFresh(prepared.ok);   // Task 11 (A11-3): freshFetch waiters whose fetch completed resolve after its fold
     if (!prepared.ok || prepared.it.mat === null) {
       core.deps.log.write('warn', 'START_LOCAL_CAPTURE_DEFERRED', { why: prepared.ok ? 'no_snapshot' : prepared.why });
       return;
@@ -1524,6 +1613,20 @@ export class Engine {
    *  the unsubscribe. */
   onStatus(cb: (s: StatusJson) => void): () => void {
     return this.status.onWrite(cb);
+  }
+
+  /** Plan 5 Task 13 (A13-6, X5-09): one listener for every edit-checkpoint candidate that ended in captureStep — checked (pass,
+   *  fail, incomplete) or dropped before its check (expect, base_moved, or null: its CS closed or its group is held); called after
+   *  the step's state update. Returns the unsubscribe. */
+  onCandidateSettled(cb: CandidateSettled): () => void {
+    return subscribeSettled(this.core, cb);
+  }
+
+  /** Plan 5 Task 13 (A13-6): one listener for every closing, green or tool capture captureStep journaled, with its cand_seq (a
+   *  closing capture's is the CS's cap_seq after it) and whether it was late (its S_disk differs from its signal's expect, or the
+   *  signal had none). Returns the unsubscribe. */
+  onCaptureTaken(cb: CaptureTaken): () => void {
+    return subscribeTaken(this.core, cb);
   }
 }
 

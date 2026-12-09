@@ -1,5 +1,5 @@
 ---
-description: cowork-sync live sync for this clone
+description: commonhold live sync for this clone
 argument-hint: "<verb> [args]"
 disable-model-invocation: true
 ---

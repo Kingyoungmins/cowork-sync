@@ -24,7 +24,8 @@ import { finishReply } from './carriers.js';
 import { otherHookEvent } from './turns.js';
 import type { DaemonCtx, HookRequest, ReplyDraft } from './ctx.js';
 import type { Seat } from './seats.js';
-import { STEP_ORDER, runStep } from './pipeline.js';
+import type { SeatHealth } from './health.js';
+import { runHookSteps } from './pipeline.js';
 
 const codec: FrameCodec = { reader: () => new LineReader(), encode: encodeFrame, validate: (d, v) => validateFrame('session', d, v) };
 const HANDSHAKE_TIMEOUT_MS = 3_000;
@@ -185,6 +186,9 @@ export class ClaudeServer {
       await this.ctx.seats.awaitBound(seat, arrivalMono + loaderMs - PAIRING_REPLY_MARGIN_MS);
     }
     this.ctx.seats.observeActivity(seat, f.event, f.payload);
+    // Task 9 (CCI-35): any hook proves hooks run; SessionEnd and the first hook after it are logged for diedWithHost. A ctx
+    // double without the member (a harness override) is skipped.
+    (this.ctx.health as Partial<SeatHealth>).onHook?.(seat.seatId ?? '', f.event);
     this.ctx.engine.observe(this.ctx.ports.clock.monoMs());               // A5-8 (plan 2773): after attach only, so ctx.engine is set
     if (otherHookEvent(f.event)) this.ctx.turns.onOtherHook(seat, h.prompt_id);   // F2 #31 #60: the real prompt_id (I-2b)
     return seat;
@@ -198,14 +202,16 @@ export class ClaudeServer {
     const seat = await this.seatRouting(f, arrivalMono);
     state.seatKey = f.h.seat_key;
     state.seat = seat;
-    const r: HookRequest = { frame: f, seat, startedMono: arrivalMono, extend: this.extendOf(), turn: null, trigger: null };
+    const after: Array<() => Promise<void>> = [];
+    const r: HookRequest = { frame: f, seat, startedMono: arrivalMono, extend: this.extendOf(sc), turn: null, trigger: null, afterReply: after };
     const d: ReplyDraft = { carrier: 'none', items: [], deny: null, block: null, done: false };
-    for (const id of STEP_ORDER[f.event]) {
-      if (id === 'seat.register') continue;                            // the routing above (decision 7-16)
-      await runStep(id, r, d, this.ctx);
-      if (d.done) break;
-    }
-    sc.send(draftToReply(r, d, this.ctx));
+    // The steps (seat.register is the routing above, decision 7-16), then the reply. Task 10 (A8-2): the work queued on `after` (the
+    // gate's pre-image settle) runs after the reply, in order, and also when a step throws (fix round 1, item 10).
+    await runHookSteps(r, d, this.ctx, () => {
+      sc.send(draftToReply(r, d, this.ctx));
+      // Task 9 (X-64): the daemon-side handling time of this hook, frame receipt to reply write (the latency test's measure).
+      (this.ctx.health as Partial<SeatHealth>).recordHookHandling?.(this.ctx.ports.clock.monoMs() - arrivalMono);
+    });
     // Decision 7-18: the trigger fires on the hook's serve_then_drain verdict only (a newer caller), after the reply.
     if (this.ctx.versions.judge(f.h.plugin_version, f.h.hook_proto) === 'serve_then_drain') this.maybeVersionDrain();
   }
@@ -255,12 +261,14 @@ export class ClaudeServer {
     }
   }
 
-  /** SUSPECT only, once, ≤ 7,000 ms (CCI-17); Task 11 refines the interactions. */
-  private extendOf(): (ms: number) => boolean {
+  /** SUSPECT only, once, ≤ 7,000 ms (CCI-17). Task 11 fix round 1: the accepted extend is the `extend{deadline_ms}` frame on the hook's
+   *  connection (06 §3.4 step 4: it raises the loader's deadline); before, nothing was sent and the hook kept its 1.5 s. */
+  private extendOf(sc: SecureConn): (ms: number) => boolean {
     let used = false;
     return (ms: number): boolean => {
       if (used || ms < 1 || ms > C.SUSPECT_DEADLINE_MAX_MS) return false;
       used = true;
+      sc.send({ t: 'extend', deadline_ms: ms });
       return true;
     };
   }

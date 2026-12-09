@@ -9,7 +9,7 @@
 // rewrites the JSON report after every seed (`complete` once the run ended, `wallMs` the run's wall time so far), so a red group
 // never hides another and a killed run still leaves its report.
 //
-// Usage: tsx tools/sim/run-seeds.ts [--profile edits|faults|holds|claims [--seeds N] [--from I] | [--seed S]...]... [--prefix P]
+// Usage: tsx tools/sim/run-seeds.ts [--profile edits|faults|holds|claims|seats [--seeds N] [--from I] | [--seed S]...]... [--prefix P]
 //          [--peers 3] [--steps N] [--parallel J] [--mutant <id>]... [--report <file.json>] [--keep-dir <dir>]
 //          [--timeout-min M] [--seed-timeout-min T]
 //   defaults: one group, --profile edits --seeds 10 --from 0; --peers 3 --parallel 4 (R-33: 4 processes); --steps: each group's
@@ -32,7 +32,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { PROFILES } from '../../test/sim/generators.js';
 import {
-  badSeedText, isMutantId, isSeedLine, MUTANT_IDS, PROFILES_ALL, rerunCommand, type LostSeed, type Profile, type SeedLine, type SeedRef, type SeedsReport,
+  badSeedText, isMutantId, isSeedLine, MUTANT_IDS, PROFILES_RUNNABLE, rerunCommand, type LostSeed, type Profile, type SeedLine, type SeedRef, type SeedsReport,
   type ShardInput,
 } from './seedProtocol.js';
 
@@ -92,7 +92,7 @@ function parseArgs(argv: readonly string[]): Args {
     };
     switch (flag) {
       case '--profile': {
-        if (!(PROFILES_ALL as readonly string[]).includes(v)) throw new UsageError(`--profile is ${PROFILES_ALL.join(', ')}, got ${v}`);
+        if (!(PROFILES_RUNNABLE as readonly string[]).includes(v)) throw new UsageError(`--profile is ${PROFILES_RUNNABLE.join(', ')}, got ${v}`);
         const cur = g.profileSet || g.count !== null || g.from !== null || g.list.length > 0 ? null : g;
         if (cur !== null) {
           cur.profile = v as Profile;

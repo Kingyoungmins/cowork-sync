@@ -1272,6 +1272,7 @@ export async function applyStep(core: EngineCore, it: IterationCtx): Promise<App
   const prevView = core.view!;
   await resetScratchIndex(fs, core.scratch('r'));   // P2-SCRATCHLOCK: HLD-41's rebase reads trees into tmp/r.index
   // Mutant M20 (R-29): the ready pairs are not rebased at an apply that changes A[p]; composeP's A_cap assert must stop the stale R.
+  core.cs.noteApplied(changes);   // Plan 5 Task 13 fix round 1: an apply's A changes are skip 5's base moves (never a publish's)
   const rebase = await core.cs.rebase(repo, deps.testMutants.has('M20') ? [] : changes, core.scratch('r'));
   const newA = await repo.readTreeMap(newATree);
   const reportDeferred = new Map<string, DeferReason>();

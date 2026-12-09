@@ -9,11 +9,11 @@ import { PLUGIN_VERSION } from '../../src/version.js';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const json = (rel: string): Record<string, unknown> => JSON.parse(readFileSync(`${repo}${rel}`, 'utf8')) as Record<string, unknown>;
-const URL_REPO = 'https://github.com/Kingyoungmins/cowork-sync';
+const URL_REPO = 'https://github.com/Kingyoungmins/commonhold';
 
 test('plugin/.claude-plugin/plugin.json: name, the package version, author, licence and links', () => {
   const m = json('plugin/.claude-plugin/plugin.json');
-  assert.equal(m.name, 'cowork-sync');
+  assert.equal(m.name, 'commonhold');
   assert.equal(m.version, PLUGIN_VERSION);
   assert.deepEqual(m.author, { name: 'Youngmin Seo' });
   assert.equal(m.license, 'FSL-1.1-ALv2');
@@ -34,12 +34,12 @@ test('plugin/package.json makes node read dist/*.js as ES modules and declares n
 
 test('the marketplace catalog installs plugin/ from the release tag of this version', () => {
   const m = json('.claude-plugin/marketplace.json');
-  assert.equal(m.name, 'cowork-sync');
+  assert.equal(m.name, 'commonhold');
   assert.deepEqual(m.owner, { name: 'Youngmin Seo' });
   const plugins = m.plugins as Array<Record<string, unknown>>;
   assert.equal(plugins.length, 1);
   const [entry] = plugins as [Record<string, unknown>];
-  assert.equal(entry.name, 'cowork-sync');
+  assert.equal(entry.name, 'commonhold');
   assert.equal(entry.version, undefined, 'plugin.json carries the version');
   assert.deepEqual(entry.source, { source: 'git-subdir', url: `${URL_REPO}.git`, path: 'plugin', ref: `v${PLUGIN_VERSION}` });
 });

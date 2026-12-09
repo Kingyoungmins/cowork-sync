@@ -2,7 +2,14 @@
 
 # commonhold
 
-Site web (en anglais) : [kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
+> Anciennement cowork-sync ; la commande est désormais `/commonhold:cowork`. Pour garder vos réglages, suivez cet ordre :
+> 1. Dans chaque clone où la synchronisation tourne, arrêtez-la avec l'ancienne commande : `/cowork-sync:cowork stop`.
+> 2. Installez commonhold comme indiqué ci-dessous, puis désactivez l'ancien plugin : `claude plugin disable cowork-sync@cowork-sync`.
+> 3. Ouvrez une session Claude Code. À son démarrage, commonhold copie `user.json` et `repos.json` de l'ancien dossier de données (`plugins/data/cowork-sync-cowork-sync`) dans le sien. Il ne copie qu'un fichier que son dossier n'a pas encore, et ne modifie ni ne supprime jamais l'ancien dossier.
+> 4. Supprimez l'ancien plugin : `claude plugin uninstall cowork-sync@cowork-sync --keep-data`. Sans `--keep-data`, Claude Code supprime l'ancien dossier de données ; si cela arrive avant l'étape 3, ces réglages sont perdus.
+> 5. Relancez la synchronisation : `/commonhold:cowork start`.
+
+Site web (en anglais) : [kingyoungmins.github.io/commonhold](https://kingyoungmins.github.io/commonhold/)
 
 commonhold est un plugin Claude Code qui synchronise en temps réel l'arbre de
 travail d'une branche git entre plusieurs clones. Chaque coéquipier travaille
@@ -64,38 +71,38 @@ dépôt.
 Dans une session Claude Code :
 
 ```text
-/plugin marketplace add Kingyoungmins/cowork-sync
-/plugin install cowork-sync@cowork-sync
+/plugin marketplace add Kingyoungmins/commonhold
+/plugin install commonhold@commonhold
 ```
 
 Ou depuis un shell :
 
 ```sh
-claude plugin marketplace add Kingyoungmins/cowork-sync
-claude plugin install cowork-sync@cowork-sync
+claude plugin marketplace add Kingyoungmins/commonhold
+claude plugin install commonhold@commonhold
 ```
 
 Lancez `/reload-plugins` (ou redémarrez Claude Code) pour le charger. Les mises
 à jour ne sont pas automatiques pour cette marketplace. Pour mettre à jour,
-lancez `/plugin marketplace update cowork-sync`, puis
-`claude plugin update cowork-sync@cowork-sync`. Pour supprimer le plugin,
-lancez `claude plugin uninstall cowork-sync@cowork-sync`.
+lancez `/plugin marketplace update commonhold`, puis
+`claude plugin update commonhold@commonhold`. Pour supprimer le plugin,
+lancez `claude plugin uninstall commonhold@commonhold`.
 
 ## Utilisation
 
 Ouvrez Claude Code dans votre clone et tapez les commandes ci-dessous. Claude
-Code nomme la commande du plugin `/cowork-sync:cowork` ; tapez ce nom en
+Code nomme la commande du plugin `/commonhold:cowork` ; tapez ce nom en
 entier. Les mêmes verbes s'exécutent aussi dans un terminal, sous la forme
-`node "<plugin folder>/dist/cli.js" <verb>` ; `/cowork-sync:cowork view`
+`node "<plugin folder>/dist/cli.js" <verb>` ; `/commonhold:cowork view`
 affiche ce chemin.
 
 | Commande | Ce qu'elle fait |
 | :- | :- |
-| `/cowork-sync:cowork start [--branch <b>]` | Démarre la synchronisation de ce dépôt, sur la branche courante. Le premier PC crée le tableau partagé sur le dépôt distant ; chaque PC suivant le rejoint. Le démon continue de tourner en arrière-plan. |
-| `/cowork-sync:cowork status` | Affiche un court résumé : l'état (`ok`, `degraded`, `offline`, `frozen`, `down`, etc.), la branche et ce qui attend encore d'être publié ou appliqué. |
-| `/cowork-sync:cowork view` | Affiche la commande qui ouvre la visionneuse en lecture seule. La visionneuse ne s'ouvre que depuis un terminal : lancez-y cette commande et elle s'ouvre dans votre navigateur. Si votre build n'a pas encore le processus de la visionneuse, la commande refuse avec `RF_VIZ_START_FAILED` (voir [CHANGELOG.md](CHANGELOG.md)). |
-| `/cowork-sync:cowork stop` | Arrête proprement le démon. Vos fichiers restent tels quels. |
-| `/cowork-sync:cowork help` | Liste les commandes. |
+| `/commonhold:cowork start [--branch <b>]` | Démarre la synchronisation de ce dépôt, sur la branche courante. Le premier PC crée le tableau partagé sur le dépôt distant ; chaque PC suivant le rejoint. Le démon continue de tourner en arrière-plan. |
+| `/commonhold:cowork status` | Affiche un court résumé : l'état (`ok`, `degraded`, `offline`, `frozen`, `down`, etc.), la branche et ce qui attend encore d'être publié ou appliqué. |
+| `/commonhold:cowork view` | Affiche la commande qui ouvre la visionneuse en lecture seule. La visionneuse ne s'ouvre que depuis un terminal : lancez-y cette commande et elle s'ouvre dans votre navigateur. Si votre build n'a pas encore le processus de la visionneuse, la commande refuse avec `RF_VIZ_START_FAILED` (voir [CHANGELOG.md](CHANGELOG.md)). |
+| `/commonhold:cowork stop` | Arrête proprement le démon. Vos fichiers restent tels quels. |
+| `/commonhold:cowork help` | Liste les commandes. |
 
 Quand une commande refuse, elle affiche la raison avec un code, ainsi qu'une
 ligne `next:` qui donne la commande à lancer. Quand c'est le démon lui-même qui

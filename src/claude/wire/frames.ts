@@ -30,7 +30,7 @@ export const HOOK_EVENTS: readonly HookEvent[] = Object.freeze([
 export const HOOK_REGISTRATIONS: ReadonlyArray<{ event: HookEvent; matcher: string | null; timeout: 10 | 2 }> = Object.freeze(([
   { event: 'SessionStart', matcher: 'startup|resume|clear|compact|fork', timeout: 10 },
   { event: 'UserPromptSubmit', matcher: null, timeout: 10 },
-  { event: 'UserPromptExpansion', matcher: 'cowork|cowork-sync:cowork', timeout: 10 },
+  { event: 'UserPromptExpansion', matcher: 'cowork|commonhold:cowork|cowork-sync:cowork', timeout: 10 },
   { event: 'PreToolUse', matcher: '^(Edit|Write|MultiEdit|NotebookEdit)$', timeout: 10 },
   { event: 'PreToolUse', matcher: '^(Bash|PowerShell|Monitor)$', timeout: 10 },
   { event: 'PreToolUse', matcher: '^(Agent|EnterWorktree)$', timeout: 10 },
@@ -69,7 +69,7 @@ export interface PolicyHit { setting: string; file: string; scope: 'managed' | '
 export type HookPayload =
   | { event: 'SessionStart'; source: 'startup' | 'resume' | 'clear' | 'compact' | 'fork'; transcript_path: string | null; messaging_present: boolean; static_policy_hits: PolicyHit[] }
   | { event: 'UserPromptSubmit'; nonces: string[] }                                                               // no other prompt text (CCI-54)
-  | { event: 'UserPromptExpansion'; command_name: 'cowork' | 'cowork-sync:cowork'; verb: string; command_source: string | null;
+  | { event: 'UserPromptExpansion'; command_name: 'cowork' | 'commonhold:cowork'; verb: string; command_source: string | null;
       args_sha256: string; nonces: string[]; evidence: EvidenceRecord | null }                                    // R5-38 (args_sha256 and nonces: SE5-02)
   | { event: 'PreToolUse'; gating: 'edit'; tool_name: EditTool; tool_use_id: string; path: string; tool_input: EditInput }   // path repo-relative POSIX NFC
   | { event: 'PreToolUse'; gating: 'shell'; tool_name: ShellTool; tool_use_id: string; command: string; run_in_background: boolean }

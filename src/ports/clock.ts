@@ -17,15 +17,19 @@ export interface Clock {
   monoMs(): number;
   /** Wall-clock milliseconds since the Unix epoch. */
   wallMs(): number;
-  /** Resolves after `ms` milliseconds of this clock's time (negative = 0). */
-  sleep(ms: number): Promise<void>;
+  /** Resolves after `ms` milliseconds of this clock's time (negative = 0). Additive (Plan 5 Task 13 fix round 1): an aborted
+   *  `signal` resolves it at once and drops its timer (an implementation without timers may ignore it). */
+  sleep(ms: number, signal?: AbortSignal): Promise<void>;
 }
 
 export const realClock: Clock = {
   monoMs: () => performance.now(),
   wallMs: () => Date.now(),
-  sleep: async (ms: number) => {
-    await delay(Math.max(0, ms));
+  sleep: async (ms: number, signal?: AbortSignal) => {
+    if (signal?.aborted === true) return;
+    await delay(Math.max(0, ms), undefined, signal !== undefined ? { signal } : undefined).catch((e: unknown) => {
+      if (!(e instanceof Error && e.name === 'AbortError')) throw e;
+    });
   },
 };
 

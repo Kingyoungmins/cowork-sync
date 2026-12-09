@@ -112,7 +112,7 @@ test('the loader copies equal Task 1\'s functions', { timeout: 1_200_000 }, asyn
     rmSync(evidencePath, { force: true });
     const input = fc.record({
       expansion_type: fc.constantFrom('slash_command', 'slash_command', 'slash_command', 'prompt', 'skill'),
-      command_name: fc.constantFrom<unknown>('cowork', 'cowork', 'cowork', 'cowork-sync:cowork', 'cowork-sync:cowork', 'other', 5),
+      command_name: fc.constantFrom<unknown>('cowork', 'cowork', 'cowork', 'commonhold:cowork', 'commonhold:cowork', 'cowork-sync:cowork', 'other', 5),
       verb: fc.constantFrom('save', 'start', 'done', 'resolve', 'release', 'pause', 'stop', 'status', 'pausex', ''),
       tail: fc.stringOf(fc.constantFrom('a', ' ', '"', "'", '\\', '#', 'x y', '\t', '\u{ACF5}'), { maxLength: 16 }),
       nonce: fc.constantFrom('', '', '', ' cws-0123456789abcdef', ' cws-0123'),
@@ -181,8 +181,8 @@ test('the loader copies equal Task 1\'s functions', { timeout: 1_200_000 }, asyn
     const home = join(live.base, 'parity-home');
     const absData = join(live.base, 'parity-data');
     const cfg = join(live.base, 'parity-cfg');
-    const cacheRoot = join(home, '.claude', 'plugins', 'cache', 'test-market', 'cowork-sync', '0.6.0');
-    const ownRoot = join(home, '.claude', 'plugins', 'cache', 'own-market', 'cowork-sync', '9.9.9');
+    const cacheRoot = join(home, '.claude', 'plugins', 'cache', 'test-market', 'commonhold', '0.6.0');
+    const ownRoot = join(home, '.claude', 'plugins', 'cache', 'own-market', 'commonhold', '9.9.9');
     const ownDist = copyDist(dist, ownRoot);
     const cwd = join(live.base, 'parity-cwd');
     mkdirSync(cwd, { recursive: true });
@@ -205,8 +205,8 @@ test('the loader copies equal Task 1\'s functions', { timeout: 1_200_000 }, asyn
       { what: 'the loader\'s own dist/.. when CLAUDE_PLUGIN_ROOT is unset', env: {}, dist: ownDist },
       ...(PLATFORM === 'win32' ? [{ what: 'a variable name in another case (win32)', env: { claude_plugin_data: absData } }] : []),
     ];
-    const decoys = [absData, join(cwd, 'd'), join(home, '.claude', 'plugins', 'data', 'cowork-sync-test-market'), join(cfg, 'plugins', 'data', 'cowork-sync-test-market'),
-      join(home, '.claude', 'plugins', 'data', 'cowork-sync-own-market'), join(home, '.claude', 'plugins', 'data', 'cowork-sync'), join(dirname(dist), '..', 'plugins', 'data')];
+    const decoys = [absData, join(cwd, 'd'), join(home, '.claude', 'plugins', 'data', 'commonhold-test-market'), join(cfg, 'plugins', 'data', 'commonhold-test-market'),
+      join(home, '.claude', 'plugins', 'data', 'commonhold-own-market'), join(home, '.claude', 'plugins', 'data', 'commonhold'), join(dirname(dist), '..', 'plugins', 'data')];
     for (const row of rows) {
       const rowDist = row.dist ?? dist;
       const pluginRoot = row.env['CLAUDE_PLUGIN_ROOT'] || row.env['claude_plugin_root'] || dirname(rowDist);

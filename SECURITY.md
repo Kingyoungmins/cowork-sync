@@ -15,7 +15,7 @@ only.
 
 Please include:
 
-- the cowork-sync version, your operating system, and your git and Node.js
+- the commonhold version, your operating system, and your git and Node.js
   versions;
 - the steps to reproduce, with the smallest repository that shows the problem;
 - what you expected and what happened.
@@ -28,11 +28,11 @@ there is no bug bounty.
 
 ## What counts as a security issue
 
-cowork-sync writes into working trees and pushes to git remotes, so its
+commonhold writes into working trees and pushes to git remotes, so its
 security boundary is about what it writes, what it pushes and what it runs.
 Examples of what to report:
 
-- cowork-sync writes a file outside the repository's working tree, or follows a
+- commonhold writes a file outside the repository's working tree, or follows a
   symbolic link out of it.
 - A path in the quarantine set (`.claude/`, `.mcp.json`, `CLAUDE.md`,
   `.github/workflows/`, `.gitattributes`, git hook folders and the others in
@@ -41,7 +41,7 @@ Examples of what to report:
   `id_rsa*` and the others) is shared anyway.
 - Content fetched from the remote causes code to run on a PC: a hook, a filter,
   a script, or an argument that git reads as an option.
-- cowork-sync pushes to a branch (`refs/heads/*`), deletes a remote ref, or
+- commonhold pushes to a branch (`refs/heads/*`), deletes a remote ref, or
   updates a board ref in a way that is not a leased fast-forward.
 - Credentials, tokens or the userinfo part of a remote URL appear in a log,
   `status.json`, a board commit, a printed line or the viewer.

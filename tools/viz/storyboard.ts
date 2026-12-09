@@ -10,7 +10,7 @@
 //    3  mina's change-set: src/cart.ts with paper planes to src/price.ts and test/cart.test.ts (caption 3)
 //    4  theo's change-set at src/cart.ts: theo in the chair, mina on a visitor tile
 //    6  jun's change-set of 300 files: not on the board, so the big table
-//   11  mina frozen (EPOCH: a git command outside cowork-sync, caption 4)     16  mina thawed
+//   11  mina frozen (EPOCH: a git command outside commonhold, caption 4)     16  mina thawed
 //   12  jun slowed (HOST_THROTTLED)                                           20  jun's host-refused "!" (nonretryable)
 //   24  theo rejoins with a new epoch (respawn)                               30  jun's last change-set
 //   31–99  mina and theo keep publishing;  94  jun turns to the relaxed pose, 64 heights after his last publish (caption 5)

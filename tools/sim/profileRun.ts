@@ -7,7 +7,9 @@
 //           before each quiescence round (EF2 D2);
 //   claims  R4-59: claimsSetup — 3 peers per CLAIMS_PEER_PROFILE (p1 autocrlf, p2 win32), two scripted seats each on p0 and p1,
 //           PROFILES.claims.steps (60) steps, seedFilesClaims, crash rate 0.02, every peer's region GitRepo a readGuard (INV-REG-READ),
-//           the honest bindings of claimsBindings.ts (never labelNoise, never a boardLag).
+//           the honest bindings of claimsBindings.ts (never labelNoise, never a boardLag);
+//   seats   Plan 5 Task 17 (R5-16): seatsSetup — 3 peers (p1 autocrlf), each with an in-process ClaudeDaemon and 0–3 fake seats
+//           (peer 0 at least 1), PROFILES.seats.steps (60) steps, seedFilesPlan2, crash rate 0.02.
 // Every profile (R3-49, R3-37, R4-59) runs with one model noted by its generator — a MarkerModel, or (claims) a
 // ClaimsModel — SimOptions.settled = holdTimersSettled and exitOracles(ns, {holds: {markers}, claims?}): Plan 2's
 // six exit oracles followed by Plan 3's ten and, for claims, the seven Plan 4 oracles (X-112).
@@ -22,6 +24,7 @@ import { DEFAULT_QUIESCENCE, holdTimersSettled, type EngineFactory, type Oracle,
 import { MarkerModel, markerRun } from '../../test/sim/markers.js';
 import { exitOracles } from '../../test/sim/oracles.js';
 import type { ClaimsModel } from '../../test/sim/seats.js';
+import { seatsSetup } from '../../test/sim/fakeSeats.js';
 import type { Profile } from './seedProtocol.js';
 
 /** R-31 / R3-47: crash injection of the `faults`, `holds` and `claims` profiles, per step. */
@@ -49,6 +52,12 @@ export function profileRun(seed: string, profile: Profile, o: { steps?: number; 
     const c = claimsSetup(seed, { mutants, steps, peers, crashRate: CRASH_RATE, claims: CLAIMS_BINDINGS });
     const holds = new MarkerModel(markerRun(seed));
     return { tuple: c.tuple, factory: c.factory, options: c.options, markers: c.model, oracles: exitOracles(RELEASE_NAMESPACE, { holds: { markers: holds }, claims: { model: c.model } }) };
+  }
+  if (profile === 'seats') {
+    // Plan 5 Task 17 (R5-16): seatsSetup is the only composer — each peer's in-process ClaudeDaemon and its fake seats. Task 18
+    // appends the Claude oracles (oraclesClaude.ts); until then a seats seed asserts Plan 2's six and Plan 3's ten over its markers.
+    const s = seatsSetup(seed, { mutants, steps, peers, crashRate: CRASH_RATE });
+    return { tuple: s.tuple, factory: s.factory, options: s.options, markers: s.markers, oracles: exitOracles(RELEASE_NAMESPACE, { holds: { markers: s.markers } }) };
   }
   const markers = new MarkerModel(markerRun(seed));
   return {

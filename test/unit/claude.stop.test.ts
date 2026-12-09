@@ -195,7 +195,7 @@ async function newTurn(ctx: DaemonCtx): Promise<void> {
   await eventDeliverStep(r, { carrier: 'ups', items: [], deny: null, block: null, done: false }, ctx);
 }
 
-const summaryLines = (text: string): string[] => text.split('\n').filter((l) => l.startsWith('[cowork-sync] STOP_SUMMARY'));
+const summaryLines = (text: string): string[] => text.split('\n').filter((l) => l.startsWith('[commonhold] STOP_SUMMARY'));
 
 test('an un-printed Stop block is re-derived in full at the next blocking Stop: one STOP_SUMMARY line, its own batch, markAsked once', async () => {
   const R1 = ask('R1');

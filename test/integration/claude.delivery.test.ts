@@ -32,7 +32,7 @@ test('printed{batch_id} delivers exactly once; nothing is delivered before it an
     // The seat's first PostToolUse is the pull post carrier: the pending row rides the reply, un-printed.
     const r1 = await seat.hook('PostToolUse', { tool_name: 'Bash', tool_use_id: 'tu1', path: 'src/a.ts', exit_status: 0 });
     assert.ok(r1.reply !== null && r1.reply.decision === 'context');
-    assert.ok(r1.reply.text.includes('[cowork-sync] WT_NOTE'));
+    assert.ok(r1.reply.text.includes('[commonhold] WT_NOTE'));
     assert.deepEqual(r1.reply.events, [evId]);
     assert.ok(r1.reply.batch_id !== '');
     assert.equal(delivered.length, 0, 'nothing is delivered before printed');
@@ -64,12 +64,12 @@ test('an un-printed batch re-queues in full at the next hook (V-10): the same id
     const off = ctx.events.onDelivered((_s, ids) => delivered.push({ seatId: S1, ids, how: { carrier: 'post', batchId: null, nonce: null } }));
     // The reply is flushed (the host saw it) and printed never arrives — the killed-hook shape.
     const r1 = await seat.hook('PostToolUse', { tool_use_id: 'tu1' });
-    assert.ok(r1.reply!.text.includes('[cowork-sync] WT_NOTE'));
+    assert.ok(r1.reply!.text.includes('[commonhold] WT_NOTE'));
     assert.deepEqual(r1.reply!.events, [evId]);
     const cursor1 = r1.reply!.cursor;
     // The next hook re-queues the batch in full: the same event id, a fresh batch, the cursor grown by one.
     const r2 = await seat.hook('PostToolUse', { tool_use_id: 'tu2' });
-    assert.ok(r2.reply!.text.includes('[cowork-sync] WT_NOTE'), 're-carried in full');
+    assert.ok(r2.reply!.text.includes('[commonhold] WT_NOTE'), 're-carried in full');
     assert.deepEqual(r2.reply!.events, [evId], 'the same id (re-queued, not re-minted)');
     assert.equal(r2.reply!.cursor, cursor1 + 1);
     // The client confirms the second attempt only: one delivery, the first attempt never delivered.
@@ -91,9 +91,9 @@ test('the core path with COWORK_TEST_KILL_BEFORE_PRINTED stops after the flush: 
     const delivered: Delivered[] = [];
     const off = ctx.events.onDelivered((_s, _ids) => delivered.push({ seatId: S1, ids: [], how: { carrier: 'post', batchId: null, nonce: null } }));
     const r1 = await seat.hook('PostToolUse', {});   // the answer is out; printed is not sent
-    assert.ok(r1.reply!.text.includes('[cowork-sync] WT_NOTE'));
+    assert.ok(r1.reply!.text.includes('[commonhold] WT_NOTE'));
     const r2 = await seat.hook('PostToolUse', { tool_use_id: 'tu2' });
-    assert.ok(r2.reply!.text.includes('[cowork-sync] WT_NOTE'), 'the next hook re-carries it');
+    assert.ok(r2.reply!.text.includes('[commonhold] WT_NOTE'), 'the next hook re-carries it');
     assert.equal(delivered.length, 0, 'no printed, no delivery');
     off();
   });
@@ -112,8 +112,8 @@ test("a shared ('all') system event materializes one copy per live seat, rides t
     // Each live seat's next hook materializes its own copy: same code, distinct ids.
     const ra = await a.hook('PostToolUse', { tool_use_id: 'tu1' });
     const rb = await b.hook('PostToolUse', { tool_use_id: 'tu1' });
-    assert.ok(ra.reply!.system!.includes('[cowork-sync] WT_NOTE'));
-    assert.ok(rb.reply!.system!.includes('[cowork-sync] WT_NOTE'));
+    assert.ok(ra.reply!.system!.includes('[commonhold] WT_NOTE'));
+    assert.ok(rb.reply!.system!.includes('[commonhold] WT_NOTE'));
     assert.equal(ra.reply!.text, '');
     assert.notEqual(ra.reply!.events[0], rb.reply!.events[0], 'one copy per live seat, not one row');
     ctx.events.printed(ra.reply!.batch_id);
@@ -157,7 +157,7 @@ test('06 test 39 carrier half: in every one of the 20 cells the event reaches Cl
           const r = await seat.hook('PostToolUse', { permission_mode: mode, tool_use_id: `tu-39-${run}` });
           const wiring = ctx.seats.bySeatId(S)?.wiring ?? 'unknown';
           wirings.add(wiring);
-          if (r.reply === null || !r.reply.events.includes(evId!) || !r.reply.text.includes('[cowork-sync] WT_NOTE')) {
+          if (r.reply === null || !r.reply.events.includes(evId!) || !r.reply.text.includes('[commonhold] WT_NOTE')) {
             misses.push(`${mode} × ${ib} (${doorbell ? 'with' : 'without'} doorbell, ${wiring}): events ${JSON.stringify(r.reply?.events ?? null)}`);
           }
           run++;

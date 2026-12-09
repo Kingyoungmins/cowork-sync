@@ -171,10 +171,12 @@ export function seatKeyOf(env: Readonly<Record<string, string | undefined>>, ppi
   return typeof socket === 'string' && socket !== '' ? sha256hex(socket) : String(ppid);
 }
 
-const COMMAND_NAMES: ReadonlySet<string> = new Set(['cowork', 'cowork-sync:cowork']);
+/** The rename (commonhold, 2026-12-07): the command Claude Code names /commonhold:cowork; the pre-rename cowork-sync:cowork and the bare cowork
+ *  stay input aliases. The payload carries cowork or commonhold:cowork only (an old name is read as the new one, never sent on). */
+const COMMAND_NAMES: ReadonlySet<string> = new Set(['cowork', 'commonhold:cowork', 'cowork-sync:cowork']);
 const ACTING: ReadonlySet<string> = new Set(ACTING_VERBS);
 
-/** A1-8: non-null exactly for a UserPromptExpansion with expansion_type slash_command, command_name ∈ {cowork, cowork-sync:cowork}, verb ∈
+/** A1-8: non-null exactly for a UserPromptExpansion with expansion_type slash_command, command_name ∈ COMMAND_NAMES, verb ∈
  *  ACTING_VERBS and no cws- nonce in its prompt (09 §2, §3.13 steps 1–2; R5-38). */
 export function evidenceFor(i: HookInput, seatKey: string, monoNs: bigint): EvidenceRecord | null {
   if (i.event !== 'UserPromptExpansion' || i.prompt_id === null) return null;
@@ -293,11 +295,11 @@ export function buildPayload(
       return { event: 'UserPromptSubmit', nonces: typeof f['prompt'] === 'string' ? nonces(f['prompt']) : [] };
     case 'UserPromptExpansion': {
       const name = f['command_name'];
-      if (name !== 'cowork' && name !== 'cowork-sync:cowork') return fail('command_name');
+      if (typeof name !== 'string' || !COMMAND_NAMES.has(name)) return fail('command_name');
       const args = f['command_args'];
       const { verb, argsSha256 } = normArgs(typeof args === 'string' ? args : '');
       const source = f['command_source'];
-      return { event: 'UserPromptExpansion', command_name: name, verb, command_source: typeof source === 'string' ? source : null,
+      return { event: 'UserPromptExpansion', command_name: name === 'cowork' ? 'cowork' : 'commonhold:cowork', verb, command_source: typeof source === 'string' ? source : null,
         args_sha256: argsSha256, nonces: typeof f['prompt'] === 'string' ? nonces(f['prompt']) : [], evidence: extra.evidence };
     }
     case 'PreToolUse': {

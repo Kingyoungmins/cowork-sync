@@ -37,13 +37,27 @@ function absolutePath(p: string, platform: NodeJS.Platform): boolean {
  * (R5-47, A4-10) records the real directory name; a ledger ruling amends this rule if they differ.
  */
 export function pluginIdOf(pluginRoot: string): string | null {
+  const c = cacheParts(pluginRoot);
+  return c === null ? null : `${c.plugin}-${c.marketplace}`.replace(/[^A-Za-z0-9_-]/gu, '-');
+}
+
+/** The marketplace and plugin of …/plugins/cache/<marketplace>/<plugin>/<version> (A1-12's shape); null for any other shape. */
+function cacheParts(pluginRoot: string): { marketplace: string; plugin: string } | null {
   if (!/^(?:[\\/]|[A-Za-z]:[\\/])/.test(pluginRoot)) return null;
   const parts = pluginRoot.split(/[\\/]+/).filter((c) => c !== '');
   if (parts.length < 5) return null;
   const [plugins, cache, marketplace, plugin, version] = parts.slice(-5) as [string, string, string, string, string];
   if (plugins !== 'plugins' || cache !== 'cache') return null;
   if ([marketplace, plugin, version].some((c) => c === '.' || c === '..')) return null;
-  return `${plugin}-${marketplace}`.replace(/[^A-Za-z0-9_-]/gu, '-');
+  return { marketplace, plugin };
+}
+
+/** The settings key `<plugin>@<marketplace>` of the same plugin cache folder, unchanged (the form enabledPlugins names a plugin in); null for
+ *  any other shape. The rename (2026-12-07) fixed the daemon's liveness check with it: that check had passed pluginIdOf's data-directory form,
+ *  which no settings key ever equals, so a user who disabled the plugin was never seen. */
+export function pluginKeyOf(pluginRoot: string): string | null {
+  const c = cacheParts(pluginRoot);
+  return c === null ? null : `${c.plugin}@${c.marketplace}`;
 }
 
 /** The running bundle's plugin root: dist/.. of this module's own file (dist/cli.js → <plugin root>); null when it has no file URL. */

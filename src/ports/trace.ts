@@ -113,7 +113,8 @@ export type TraceEvent =
   | { kind: 'mass'; peer: string; entered: boolean; paths: number }
   // Plan 5 variants (Plan 5 Task 1 declares all; each owning task emits its own; capture_late is Task 13's). X-115: one union, appended in place.
   | { kind: 'hook'; peer: string; seat: string | null; event: TraceHookEvent; promptId: string | null; toolUseId: string | null;
-      outcome: 'g1' | 'g2' | 'g3' | 'g4' | 'block' | 'context' | 'none' | 'nonlive' | 'paused'; code: string | null }                 // Tasks 4, 5
+      outcome: 'g1' | 'g2' | 'g3' | 'g4' | 'block' | 'context' | 'none' | 'nonlive' | 'paused'; code: string | null;
+      form?: 'T1' | 'T1R' | 'other' }                                                                                                 // Tasks 4, 5; form: a gate G1's (Task 11 fix round 1, additive)
   | { kind: 'lease'; peer: string; seat: string; lease: 'INFLIGHT' | 'READ' | 'TXN'; key: string; path: string | null;
       op: 'acquire' | 'renew' | 'release'; why: string | null }                                                                         // O-LEASE input (Task 8)
   | { kind: 'seat'; peer: string; seat: string; op: 'register' | 'alias' | 'wiring' | 'flag' | 'end'; sessionId: string | null;
@@ -127,6 +128,7 @@ export type TraceEvent =
   | { kind: 'deny_record'; peer: string; seat: string; id: string; phase: 'prerecord' | 'converted' | 'local_only' }                    // O-RECORD-FIRST input (Task 11)
   | { kind: 'edit_trigger'; peer: string; seat: string; cs: string; editN: number; candSeq: number | null;
       outcome: 'candidate' | 'shrink' | 'slow_read' | 'base_moved' | 'batch' | 'pinned' | 'shadow' | 'paused' }                          // O-EDITCHECK input (Task 13)
+  | { kind: 'capture_late'; peer: string; cs: string; candSeq: number }                                                              // A13-8: a closing, green or tool capture whose S_disk was not its expect (Task 13)
   | { kind: 'ipc'; peer: string; op: 'accept' | 'auth_ok' | 'auth_fail' | 'close'; bytesToUnauthenticated: number }                     // O-IPC input (Task 3)
   | { kind: 'carrier'; peer: string; seat: string; event: TraceHookEvent; chars: number; metered: number; codes: readonly string[]; eventIds: readonly string[] }   // Task 7
   // ---- Plan 4 (R4-63; Task 5 declares them once so the parallel tasks never edit this union) ----

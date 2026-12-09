@@ -49,6 +49,11 @@ export class VersionPolicy {
     this.ownProto = own.hookProto;
   }
 
+  /** Additive (Task 10): the daemon's own version and hook protocol (gate row 1's VERSION_RESTART {v}). */
+  own(): { pluginVersion: string; hookProto: number } {
+    return { pluginVersion: this.ownVersion, hookProto: this.ownProto };
+  }
+
   /** Newer caller (semver) → 'serve_then_drain' (reply normally, then drain and exit); older caller with hook_proto
    *  current or previous → 'serve'; else 'restart_required' (edit-class G1 VERSION_RESTART {v}). A5-10: semver with
    *  prerelease ordering (1.0.0-rc.1 < 1.0.0); "previous" = own hookProto − 1. Total (R-F2-14; F2 #46, #101): a caller

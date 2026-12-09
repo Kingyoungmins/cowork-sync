@@ -32,6 +32,20 @@ export class TurnItems {   // R5-39: the one unacked source (Plan 3's Engine.una
     this.bySeat.set(seatId, q);
   }
 
+  /** Additive (Task 11 fix round 2): a SHADOW whose pre-recorded id ended before its conversion is created under a new id; every entry
+   *  naming the old id names the new one (one entry per seat: a duplicate the rename would make is dropped). */
+  renameId(from: string, to: string): void {
+    for (const [seatId, q] of this.bySeat) {
+      const out: TurnEntry[] = [];
+      for (const e of q) {
+        const id = e.id === from ? to : e.id;
+        if (id === to && out.some((x) => x.id === to && x.kind === e.kind && x.agentId === e.agentId)) continue;
+        out.push({ ...e, id });
+      }
+      this.bySeat.set(seatId, out);
+    }
+  }
+
   forTurn(seatId: string): ReadonlyArray<{ agentId: string | null; kind: string; id: string }> {
     return this.bySeat.get(seatId) ?? [];
   }

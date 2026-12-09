@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { CCI_CODES, LOG_ONLY_CODES, MANDATORY_FAMILIES, NEW_CODES, PULL_MODE_SUPPRESSED, ROUTED_CODES } from '../../src/claude/wire/codes.js';
 import { REASON_CODE_RE } from '../../src/board/ops.js';
 import { HOLD_CODES } from '../../src/holds/codes.js';
+import { DONE_CODE } from '../../src/claude/daemon/acting.js';
 
 const SPEC = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..', 'docs', 'spec');
 const spec = (name: string): string => readFileSync(join(SPEC, name), 'utf8');
@@ -48,8 +49,9 @@ test('CCI_CODES and ROUTED_CODES split the 06 §3.14.4, §1.2 and 09 SEC_ code l
   // Each spec code appears in backticks in 06, 07 or 09.
   const text = ['06-claude.md', '07-coordination.md', '09-security.md'].map(spec).join('\n');
   for (const code of [...CLAUDE_FACING, ...HUMAN_FACING, ...SEC]) assert.ok(inBackticks(text, code), `${code} in backticks in 06/07/09`);
-  // NEW_CODES (SE5-08) appear in no spec file yet; FLOW_PATH_INVALID is the last one (R5-60).
-  assert.deepEqual(NEW_CODES, ['SEAT_FULL', 'SEAT_NO_MCP', 'SEAT_PULL_MODE', 'PEER_IDLE', 'RESTORE_NOT_ALLOWED', 'NOTE_SCAN_UNAVAILABLE', 'FLOW_PATH_INVALID']);
+  // NEW_CODES (SE5-08) appear in no spec file yet; FLOW_PATH_INVALID (R5-60) and then CS_DONE (Task 15's done ruling, DONE_CODE) are the last ones.
+  assert.deepEqual(NEW_CODES, ['SEAT_FULL', 'SEAT_NO_MCP', 'SEAT_PULL_MODE', 'PEER_IDLE', 'RESTORE_NOT_ALLOWED', 'NOTE_SCAN_UNAVAILABLE', 'FLOW_PATH_INVALID', 'CS_DONE']);
+  assert.ok((NEW_CODES as readonly string[]).includes(DONE_CODE), 'the done handler answers a registered code');
   const all = readdirSync(SPEC).filter((n) => n.endsWith('.md')).map(spec).join('\n');
   for (const code of NEW_CODES) assert.ok(!new RegExp(`\\b${code}\\b`).test(all), `${code} is not in the spec yet`);
   for (const code of CCI_CODES) assert.match(code, REASON_CODE_RE);

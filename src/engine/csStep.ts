@@ -10,7 +10,7 @@ import { canonicalBytes, type Json } from '../board/canonicalJson.js';
 import { enc } from '../git/enc.js';
 import { ABSENT, type Oid } from '../git/oid.js';
 import type { IndexEdit } from '../git/repo.js';
-import { checkCsTable, heldPins, humanCsN, type CaptureBundle, type CsTable, type HeldPin, type ReadyPair } from '../holds/changesets.js';
+import { checkCsTable, heldPins, humanCsN, type CaptureBundle, type CaptureTakenNote, type CsTable, type HeldPin, type ReadyPair } from '../holds/changesets.js';
 import type { EditCheckVerdict } from '../holds/ports.js';
 import { blobAt, isTerminal, setBlob, type BlobMap } from '../holds/record.js';
 import type { CsSignal } from '../holds/signals.js';
@@ -25,6 +25,49 @@ import { editTreeIndexOnly } from './treeEdit.js';
 
 /** The signals that ask for an out-of-cycle iteration whenever they come (ENG-13 (b)/(c)); idle_10min only when it closes. */
 const BOUNDARY: ReadonlySet<CsSignal['kind']> = new Set(['stop', 'stop_failure', 'subagent_stop', 'session_end', 'seat_end', 'checkpoint']);
+
+/** A13-6 (X5-09): an edit-checkpoint candidate ended — checked (pass, fail, incomplete) or dropped before its check: `expect`
+ *  (its S_disk differs from the candidate's expect, skip 4), `base_moved` (A moved on a candidate path, skip 5) or null (its CS
+ *  closed or its group holds a held PIN). */
+export type CandidateSettled = (csId: string, candSeq: number, outcome: 'pass' | 'fail' | 'incomplete' | 'dropped', why: 'expect' | 'base_moved' | null) => void;
+/** A13-6: a closing, green or tool capture was journaled; `late` when its S_disk differs from its signal's expect or it had none. */
+export type CaptureTaken = (csId: string, candSeq: number, late: boolean) => void;
+
+const SETTLED = new WeakMap<EngineCore, Set<CandidateSettled>>();
+const TAKEN = new WeakMap<EngineCore, Set<CaptureTaken>>();
+
+function subscribe<T>(m: WeakMap<EngineCore, Set<T>>, core: EngineCore, cb: T): () => void {
+  let s = m.get(core);
+  if (s === undefined) {
+    s = new Set();
+    m.set(core, s);
+  }
+  s.add(cb);
+  return () => {
+    s.delete(cb);
+  };
+}
+
+/** Engine.onCandidateSettled's registry (A13-6); returns the unsubscribe. */
+export function onCandidateSettled(core: EngineCore, cb: CandidateSettled): () => void {
+  return subscribe(SETTLED, core, cb);
+}
+
+/** Engine.onCaptureTaken's registry (A13-6); returns the unsubscribe. */
+export function onCaptureTaken(core: EngineCore, cb: CaptureTaken): () => void {
+  return subscribe(TAKEN, core, cb);
+}
+
+/** Calls every listener; a listener's throw never reaches the engine. */
+function notify<A extends unknown[]>(subs: Set<(...a: A) => void> | undefined, ...a: A): void {
+  for (const cb of [...(subs ?? [])]) {
+    try {
+      cb(...a);
+    } catch {
+      // a listener's failure is its own
+    }
+  }
+}
 
 /** The open CSs of a seat in the table. */
 function openOf(core: EngineCore, seat: string): number {
@@ -43,6 +86,7 @@ export function queueSignal(core: EngineCore, s: CsSignal): boolean {
     core.cs.signal(s);
     return openOf(core, s.seat) < before;
   }
+  // Plan 5 Task 13: an edit candidate records the apply generation of its paths at its signal unless its trigger took one (skip 5).
   core.cs.signal(s);
   return BOUNDARY.has(s.kind);
 }
@@ -87,12 +131,27 @@ export async function captureStep(core: EngineCore, it: IterationCtx): Promise<{
     for (const pair of pairs) for (const p of pair.paths) capturedPaths.add(p);
   };
   let changed = false;
+  // Plan 5 Task 13 (A13-6): what the step's listeners hear, once its state update (or its no-change end) is reached.
+  const settledEv: Array<Parameters<CandidateSettled>> = [];
+  const takenEv: CaptureTakenNote[] = [];
+  const announce = (): void => {
+    for (const a of settledEv) notify(SETTLED.get(core), ...a);
+    for (const t of takenEv) {
+      // Fix round 1: the trace names a late capture only against an expect it was given (a signal without one — every Plan 3 close —
+      // emits nothing new); the listeners hear late either way.
+      if (t.late && t.expected) core.deps.trace.emit({ kind: 'capture_late', peer: core.peerId, cs: t.csId, candSeq: t.candSeq });
+      notify(TAKEN.get(core), t.csId, t.candSeq, t.late);
+    }
+  };
   try {
     if (captureDue(core)) {
       // A materialization of a hold-record occasion's paths only (PrepareOptions.holdPaths) is no S_disk to capture from.
       const paths = [...new Set([...core.cs.openPaths(), ...core.cs.ready().flatMap((p) => p.paths)])].filter((p) => !mat.excluded.has(p));
       if (materializedOver(it, paths)) {
         const cap = await core.cs.capture(core.repo, mat.sDiskMap, it.A, core.scratch('r'), kept, pins);
+        takenEv.push(...core.cs.takeCaptures());
+        // Fix round 1: candidates its closing capture superseded end as ('dropped', null) (the plan's Notes).
+        for (const x of core.cs.takeCleared()) settledEv.push([x.csId, x.candSeq, 'dropped', null]);
         if (cap !== null) {
           changed = true;
           captured.push(...cap.pairs.map((p) => p.csId));
@@ -111,8 +170,18 @@ export async function captureStep(core: EngineCore, it: IterationCtx): Promise<{
     // the repairs, S6) is no S_disk to settle a candidate from either — the candidates wait for the next full materialization.
     if (!pushKept && !partialMaterialization(it)) {
       for (const pc of core.cs.pendingCandidates()) {
+        // Plan 5 Task 13 (A13-2): a candidate whose base moved or whose S_disk is not its expect is dropped unchecked (skips 5, 4).
+        const v = core.cs.verifyCandidate(pc.csId, pc.candSeq, mat.sDiskMap, it.A);
+        if (v !== 'ok') {
+          settledEv.push([pc.csId, pc.candSeq, 'dropped', v]);
+          continue;
+        }
         const r = await settleOne(core, it, mat, pc, pins);
-        if (r === null) continue;
+        if (r === null) {
+          settledEv.push([pc.csId, pc.candSeq, 'dropped', null]);
+          continue;
+        }
+        settledEv.push([pc.csId, pc.candSeq, r.verdict, null]);
         candidates.push({ csId: pc.csId, verdict: r.verdict });
         if (r.pairs !== null) {
           changed = true;
@@ -121,7 +190,10 @@ export async function captureStep(core: EngineCore, it: IterationCtx): Promise<{
         }
       }
     }
-    if (!changed) return { captured: [], candidates };
+    if (!changed) {
+      announce();
+      return { captured: [], candidates };
+    }
     const [name, tree] = await csTableKeep(core.repo, core.cs.table());
     const keep = new Map([...prev.keep, [name, tree]]);
     await dropCapturedOpSnap(core, prev, keep, capturedPaths);
@@ -134,6 +206,7 @@ export async function captureStep(core: EngineCore, it: IterationCtx): Promise<{
     if (!(e instanceof StateCasLostError) && !(e instanceof KilledAt)) rollback();
     throw e;
   }
+  announce();
   return { captured: [...new Set(captured)], candidates };
 }
 
@@ -229,9 +302,10 @@ async function settleOne(
     }
     const rTree = await editTreeIndexOnly(repo, deps.ports.fs, aTree, edits, core.scratch('cmp'));
     const own = core.cs.table().cs.find((e) => e.cs_id === pc.csId)?.paths ?? [...pc.paths];
-    verdict = await deps.editCheck.check(repo, aTree, rTree, it.tip, own, { csId: pc.csId, mode: 'checkpoint' });
+    // M37 (Plan 5 Task 13, 11 §3.9; test builds only): the candidate is journaled as passing without running the edit check.
+    verdict = deps.testMutants.has('M37') ? { verdict: 'pass' } : await deps.editCheck.check(repo, aTree, rTree, it.tip, own, { csId: pc.csId, mode: 'checkpoint' });
   }
-  const pairs = core.cs.settleCandidate(cand, verdict);
+  const pairs = core.cs.settleCandidate(cand, verdict, deps.testMutants);
   // Task 10 (B2-14): the emit always sets checks — the failed entries' distinct check numbers, [] on a pass, an
   // incomplete or an abandoned check (O-EDITCHECK reads checks ?? []; no reason, no line, no path rides it, D1).
   deps.trace.emit({ kind: 'edit_check', peer: core.peerId, cs: pc.csId, verdict: verdict.verdict, checks: verdict.verdict === 'fail' ? [...verdict.failed] : [] });

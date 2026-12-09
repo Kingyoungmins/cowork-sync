@@ -39,7 +39,10 @@ function rangeOf(_ref: unknown): ReadonlyArray<readonly [number, number]> {
 
 
 /** Plan 5-local, off the port (X-20; Plan 4 C-5): shell class (c)'s "a literal target holds a foreign HELD claim",
- *  computed from claimViewOf(reader). */
-export function foreignHeldOnPath(_regions: RegionsPort, _reader: SeatKeyCopy, _path: string): boolean {
-  throw new Error('Plan 5 Task 10');
+ *  computed from claimViewOf(reader). HELD = a folded claim (Plan 4's ClaimSource kind 'folded'; a confirmed TENTATIVE
+ *  claim is not HELD); foreign = a holder seat key other than the reader's (REG-19 seat-level foreignness). */
+export function foreignHeldOnPath(regions: RegionsPort, reader: SeatKeyCopy, path: string): boolean {
+  return regions.claimViewOf(reader).some((c) => c.path === path
+    && (c.source as { kind?: unknown } | null)?.kind === 'folded'
+    && !(c.holder.peer === reader.peer && c.holder.seat === reader.seat));
 }

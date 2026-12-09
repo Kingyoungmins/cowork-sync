@@ -20,6 +20,7 @@ import { VirtualClock } from '../sim/vclock.js';
 import { TraceRecorder } from '../sim/traceRecorder.js';
 import { noDueRequests } from '../../src/claude/daemon/claudeDaemon.js';
 import { seededRandom } from '../../src/ports/random.js';
+import { LateSlotQueue, withLateQueue } from '../../src/claude/daemon/post.js';
 import type { Seat } from '../../src/claude/daemon/seats.js';
 
 // The overflow rows of 07 (the test rows the plan pins; an identical re-registration is a no-op) and the exact-length
@@ -40,7 +41,7 @@ registerClaudeCatalog('en', {
   T_FUZZ_120: { text: 'g'.repeat(120) },
   T_FUZZ_99: { text: 'm'.repeat(99) },
   STANDING_RULES: { text: 'r'.repeat(1000) },
-  HELDREG: { text: '[cowork-sync] HELDREG {reason}', params: { reason: 'note' } },
+  HELDREG: { text: '[commonhold] HELDREG {reason}', params: { reason: 'note' } },
   'T-NOTE': { text: 'note: {t}', params: { t: 'note' } },
   T_FUZZ_LANG: { text: 'the lang line' },
 });
@@ -73,7 +74,7 @@ const fuzzN = (len: number, o: Partial<CarrierItem> = {}): CarrierItem =>
 
 const denyOf = (form: 'T1' | 'T1R' | 'other', code = 'HELDREG', params: Record<string, string | number | null> = { reason: 'x' }): ReplyDraft['deny'] => ({ code, params, form });
 
-/** An ATTRIBUTION slot item whose code line is 31 + vLen chars ('[cowork-sync] ATTRIBUTION peer=' + the value). */
+/** An ATTRIBUTION slot item whose code line is 30 + vLen chars ('[commonhold] ATTRIBUTION peer=' + the value). */
 const attribution = (vLen: number, o: Partial<CarrierItem> = {}): CarrierItem =>
   item({ code: 'ATTRIBUTION', params: { peer: 'x'.repeat(vLen) }, slot: 'attribution', eventId: null, ...o });
 
@@ -126,7 +127,7 @@ test('composeReply applies each carrier cap of 06 §3.14.1 and the 2,000-char pr
   // post with the attribution slot (F2 #12, plan:2856): event items crossing 1,000 plus slot items totalling 601 —
   // the coordination block ≤ 1,000 and the slot ≤ 600, the slot after the block.
   const events = Array.from({ length: 10 }, (_, i) => fuzzN(100, { eventId: `p${i}`, tier: i + 1 }));
-  const slotItems = [attribution(269, { tier: 0 }), fuzzN(300, { slot: 'attribution', eventId: 'x1', tier: 0 })];   // 300 + 1 + 300 = 601
+  const slotItems = [attribution(270, { tier: 0 }), fuzzN(300, { slot: 'attribution', eventId: 'x1', tier: 0 })];   // 300 + 1 + 300 = 601
   const rp = pack('post', [...slotItems, ...events], 'en', noOpts);
   const parts = postParts(rp);
   assert.ok(parts.event.length <= C.CAPS.POST_EVENT, `post event part ${parts.event.length}`);
@@ -167,21 +168,21 @@ test('the attribution slot carries ATTRIBUTION first and a SlotExtraPort item on
   type Call = { seatId: string; agentId: string | null; charsLeft: number; held: readonly string[] };
   const makeCtx = (calls: Call[], ret: (c: Call) => CarrierItem | null) => ctxDouble({ postExtra: (seatId, agentId, charsLeft, held) => { const c = { seatId, agentId, charsLeft, held }; calls.push(c); return ret(c); } });
   const attrLen = (vLen: number): CarrierItem => item({ code: 'ATTRIBUTION', params: { peer: 'x'.repeat(vLen) }, slot: 'attribution', eventId: null });
-  // '[cowork-sync] ATTRIBUTION peer=' = 31 chars; 330 → 361, 169 → 200.
-  assert.equal(31 + 330, 361);
+  // '[commonhold] ATTRIBUTION peer=' = 30 chars; 331 → 361, 170 → 200.
+  assert.equal(renderClaude('ATTRIBUTION', { peer: 'x'.repeat(331) }, 'en').length, 361);
   {
     const calls: Call[] = [];
     const ctx = makeCtx(calls, () => fuzzN(300, { slot: 'attribution' }));
-    const frame = finishPost(ctx, [attrLen(330)]);
+    const frame = finishPost(ctx, [attrLen(331)]);
     assert.deepEqual(calls[0]?.charsLeft, 239);                              // 600 − 361
     assert.deepEqual(calls[0]?.held, []);
-    assert.ok(frame.text.includes('[cowork-sync] ATTRIBUTION'));             // ATTRIBUTION first
+    assert.ok(frame.text.includes('[commonhold] ATTRIBUTION'));             // ATTRIBUTION first
     assert.ok(!frame.text.includes('fff'));                                  // the 300-char item is left out
   }
   {
     const calls: Call[] = [];
     const ctx = makeCtx(calls, () => fuzzN(300, { slot: 'attribution' }));
-    const frame = finishPost(ctx, [attrLen(169)]);
+    const frame = finishPost(ctx, [attrLen(170)]);
     assert.deepEqual(calls[0]?.charsLeft, 400);                              // 600 − 200: both ride
     const slot = frame.text.split('\n').slice(0, 2).join('\n');
     assert.ok(slot.length <= C.CAPS.POST_SLOT);
@@ -197,15 +198,15 @@ test('the attribution slot carries ATTRIBUTION first and a SlotExtraPort item on
   {
     const calls: Call[] = [];
     const ctx = makeCtx(calls, () => fuzzN(300, { slot: 'attribution' }));
-    finishPost(ctx, [item({ code: 'ATTRIBUTION', params: { peer: 'x'.repeat(169), claims: 'c1' }, slot: 'attribution' })]);
+    finishPost(ctx, [item({ code: 'ATTRIBUTION', params: { peer: 'x'.repeat(170), claims: 'c1' }, slot: 'attribution' })]);
     assert.deepEqual(calls[0]?.held, ['c1']);                                // the held variant names its claims (V-10, O-7)
   }
   {
     const calls: Call[] = [];
     const ctx = ctxDouble({ postExtra: null });
-    const frame = finishPost(ctx, [attrLen(169)]);
+    const frame = finishPost(ctx, [attrLen(170)]);
     assert.equal(calls.length, 0);                                           // slotExtra bound to null: no call (F05-04)
-    assert.ok(frame.text.includes('[cowork-sync] ATTRIBUTION'));
+    assert.ok(frame.text.includes('[commonhold] ATTRIBUTION'));
   }
 });
 
@@ -214,13 +215,13 @@ test('the PostToolUse attribution slot has its own 600 beside the 1,000 event bl
   // CLAIM_AHEAD / CLAIM_AHEAD_ENDED when both fit | 1,000 + 600"; plan:1566, plan:2856.
   const event = fuzzN(700, { family: 'digest', slot: 'context', tier: 1 });
   {   // (a) a 700-char event and a 361-char ATTRIBUTION: both ride (1,062 chars)
-    const a361 = attribution(330);
+    const a361 = attribution(331);
     const frame = finishPost(ctxDouble({ postExtra: null }), [event, a361]);
     assert.equal(frame.text, 'c'.repeat(700) + '\n' + renderClaude('ATTRIBUTION', a361.params, 'en'));
     assert.equal(frame.text.length, 1062);
   }
   {   // (b) ATTRIBUTION (200, tier 5) and a 300-char SlotExtraPort item (tier 0): event, then ATTRIBUTION, then the extra
-    const a200 = attribution(169, { tier: 5 });
+    const a200 = attribution(170, { tier: 5 });
     const ctx = ctxDouble({ postExtra: () => fuzzN(300, { slot: 'attribution', tier: 0 }) });
     const frame = finishPost(ctx, [event, a200]);
     assert.equal(frame.text, ['c'.repeat(700), renderClaude('ATTRIBUTION', a200.params, 'en'), 'f'.repeat(300)].join('\n'));
@@ -239,8 +240,8 @@ test('items are packed in DigestPort.rank order and a mandatory item is never di
   ];
   const r = pack('post', items, 'en', { pullMode: false, deny: null, block: { code: 'HELD_CS', params: {} } });
   const lines = r.text.split('\n');
-  assert.ok(lines[0]!.startsWith('[cowork-sync] HELD_CS'));                 // the block reason first
-  assert.ok(r.text.includes('[cowork-sync] OWN_CHANGE_HELD'));            // the mandatory item kept whole
+  assert.ok(lines[0]!.startsWith('[commonhold] HELD_CS'));                 // the block reason first
+  assert.ok(r.text.includes('[commonhold] OWN_CHANGE_HELD'));            // the mandatory item kept whole
   assert.deepEqual(r.eventIds, ['m1', 'b4', 'b2', 'b5', 'b3', 'b1']);       // mandatory first, then rank order (b3 tier 4 crosses 1,000)
   // The packed result fingerprints the offered order: the reason, the mandatory line, then tier 1,2,3,4,5 lines.
   const fingerprint = r.text.split('\n').map((l) => (l.includes('OWN_CHANGE_HELD') ? 'm' : l.length === 45 ? 'y' : 'x')).join('');
@@ -278,8 +279,8 @@ test('the block reason keeps its code line and the K2 cap holds when mandatory r
   const block = { code: 'HELD_CS', params: {} };
   const reason = renderClaude('HELD_CS', {}, 'en');
   const budget = C.CAPS.K2 - reason.length;                      // the riders' room, each line + 1
-  const ownLine = (len: number, eventId: string): CarrierItem =>   // '[cowork-sync] OWN_CHANGE_HELD rid=' is 34 chars
-    item({ code: 'OWN_CHANGE_HELD', params: { rid: 'x'.repeat(len - 34) }, family: 'own_change_held_wake', mandatory: true, eventId });
+  const ownLine = (len: number, eventId: string): CarrierItem =>   // '[commonhold] OWN_CHANGE_HELD rid=' is 33 chars
+    item({ code: 'OWN_CHANGE_HELD', params: { rid: 'x'.repeat(len - 33) }, family: 'own_change_held_wake', mandatory: true, eventId });
   const m1 = ownLine(600, 'm1');
   const m2 = ownLine(budget - 601 - 1, 'm2');                     // m1 + m2 with their separators fill the budget exactly
   assert.equal(renderClaude(m1.code, m1.params, 'en').length, 600);
@@ -400,10 +401,10 @@ test('PULL_MODE drops exactly the PULL_MODE_SUPPRESSED families and shortens a G
   const r = pack('ups', items, 'en', { pullMode: true, deny: null, block: null });
   for (const code of PULL_MODE_SUPPRESSED) {
     if (code === 'bystander') assert.ok(!r.text.split('\n').filter((l) => l === 'yyy'.repeat(15)).some((_, i) => i > 0), 'bystander dropped: exactly the digest G1 line remains');
-    else assert.ok(!r.text.includes(`[cowork-sync] ${code}`), `${code} dropped`);
+    else assert.ok(!r.text.includes(`[commonhold] ${code}`), `${code} dropped`);
   }
   assert.deepEqual(r.suppressed, ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']);      // their event ids, in offer order
-  assert.ok(r.text.includes('[cowork-sync] OWN_CHANGE_HELD'));             // the wake-scope PIN stays (its registered code line)
+  assert.ok(r.text.includes('[commonhold] OWN_CHANGE_HELD'));             // the wake-scope PIN stays (its registered code line)
   assert.ok(r.text.includes('yyy'.repeat(15)));                              // every G1 (digest) stays
   // A T1 deny is rendered with form T1R and ≤ 300 chars under PULL_MODE (CCI-46).
   const long = { code: 'HELDREG', params: { reason: 'w'.repeat(250) }, form: 'T1' as const };
@@ -416,7 +417,7 @@ test('sanitize truncates placeholders, never whole templates', () => {
   // A HELDREG deny whose {reason} param is 5,000 chars: the rendered reason still starts with the HELDREG code
   // line and the param is cut (note cap), total ≤ 800.
   const r = pack('pre_deny', [], 'en', { pullMode: false, deny: { code: 'HELDREG', params: { reason: 'w'.repeat(5000) }, form: 'other' }, block: null });
-  assert.ok(r.text.startsWith('[cowork-sync] HELDREG'));
+  assert.ok(r.text.startsWith('[commonhold] HELDREG'));
   assert.ok(r.text.length <= C.CAPS.DENY);
   assert.ok(r.text.length < 500);
 });
@@ -691,7 +692,7 @@ test('the meter is charged exactly what the reply prints: cap overflow, PULL_MOD
   {   // (c) a G1 deny prints its reason only: the items under it are not charged
     const ctx = ctxDouble({ postExtra: null });
     const { f, delta } = run(ctx, requestFor('PreToolUse', [fuzzN(300)], { deny: denyOf('other') }));
-    assert.ok(f.text.startsWith('[cowork-sync] HELDREG'));
+    assert.ok(f.text.startsWith('[commonhold] HELDREG'));
     assert.equal(delta, f.text.length);
   }
   {   // (d) the claim-ahead slot item is charged to its 5,000 share (CCI-61)
@@ -751,7 +752,7 @@ test('the F04 recap and every systemMessage mirror are metered in full', () => {
   {
     const ctx = ctxDouble({ postExtra: null });
     const calls = chargeSpy(ctx);
-    const since = item({ code: 'SINCE_POINTER', params: { k: 'x'.repeat(270) }, slot: 'context' });
+    const since = item({ code: 'SINCE_POINTER', params: { k: 'x'.repeat(271) }, slot: 'context' });
     assert.equal(renderClaude('SINCE_POINTER', since.params, 'en').length, 300);   // the code line padded to 300
     const before = ctx.meter.usage(S).injected;
     const { r, d } = requestFor('UserPromptSubmit', [fuzzN(1000, { family: 'recap', slot: 'system' }), since]);
@@ -842,6 +843,17 @@ function finishPost(ctx: DaemonCtx, items: CarrierItem[]): ReturnType<typeof fin
   return finishReply(r, d, ctx);
 }
 
+test('Task 12 fix round 1 (item 7): a late-slot item that does not fit the attribution slot is requeued for the next PostToolUse', () => {
+  const q = new LateSlotQueue();
+  const ctx = ctxDouble({ postExtra: null });
+  (ctx.bindings as { slotExtra: SlotExtraPort | null }).slotExtra = withLateQueue(null, q);
+  const late = fuzzN(700, { slot: 'attribution' });
+  q.push(SEAT_A, null, late);
+  const frame = finishPost(ctx, [item({ code: 'ATTRIBUTION', params: { peer: 'x'.repeat(169) }, slot: 'attribution', eventId: null })]);
+  assert.ok(!frame.text.includes('c'.repeat(700)), 'it did not fit');
+  assert.equal(q.take(SEAT_A, null, 600), late, 'requeued, not dropped');
+});
+
 // ---- the last test of the file: the sweep over every composeReply result above (node:test runs a file's top-level
 // tests in order) ------------------------------------------------------------------------------------------------------
 
@@ -849,7 +861,7 @@ test('no carrier item carries an unregistered code', () => {
   // plan:2859 (R5-60, glossary §19): over every result of this file's packing tests (routed through pack) plus this
   // row, each packed item's code is '' (then template is set) or a member of CCI_CODES ∪ ROUTED_CODES.
   const r = pack('ups', [item({ code: 'ATTRIBUTION', eventId: null }), item({ code: '', template: 'T-MORE', params: { k: 1, where: 'cowork_status' } })], 'en', noOpts);
-  for (const line of r.text.split('\n')) assert.ok(line === '' || line.startsWith('[cowork-sync] ATTRIBUTION') || line.startsWith('and 1 more'));
+  for (const line of r.text.split('\n')) assert.ok(line === '' || line.startsWith('[commonhold] ATTRIBUTION') || line.startsWith('and 1 more'));
   assert.ok(CCI_CODES.includes('ATTRIBUTION'));
   assert.ok(ROUTED_CODES.includes('STANDING_RULES'));
   const registered = new Set<string>([...CCI_CODES, ...ROUTED_CODES]);

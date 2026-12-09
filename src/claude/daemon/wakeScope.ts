@@ -10,8 +10,10 @@ export interface WakeScopePort {
   gateEdit(seatId: string, path: string, p: PredictResultShape | null, mode: 'allow' | 'deny'): 'allow' | { deny: 'allow' | 'deny' };
   /** Edit-class PostToolUse, TXN close, cowork_resolve restore write in a wake turn: records first (HLD-66 whole-CS PIN
    *  guard wake-scope, origin wake) and returns its id. X-41: each change carries h1 and localOnly, so Plan 6 needs no
-   *  hashing; Plan 6's binding creates the PIN through pinCs('wake-scope', …) (R3-08). */
-  backstop(seatId: string, csId: string, changes: ReadonlyArray<{ path: string; hunks: readonly Hunk[]; post: DiskSnapshot; h1: Oid | 'ABSENT'; localOnly: boolean }>,
+   *  hashing; Plan 6's binding creates the PIN through pinCs('wake-scope', …) (R3-08). h1 null (Task 12 fix round 1,
+   *  HLD-03, DAT-18, 06 §3.8.2 step 1): the required filter failed on that path; the record carries no h1 for it and the
+   *  guard filter-failure (local_only), never an unfiltered blob. */
+  backstop(seatId: string, csId: string, changes: ReadonlyArray<{ path: string; hunks: readonly Hunk[]; post: DiskSnapshot; h1: Oid | 'ABSENT' | null; localOnly: boolean }>,
     at: 'post' | 'txn' | 'restore'): Promise<{ holdId: string } | null>;
 }
 type PredictResultShape = import('./claudeDaemon.js').PredictResultCopy;

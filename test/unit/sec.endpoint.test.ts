@@ -45,9 +45,9 @@ test('two spellings of one repo (drive-letter case, 8.3, NFD) derive one endpoin
 
   // POSIX: <dir>/ + the first 24 hex chars (12 bytes) + .sock; the socket directory is a parameter.
   const posixRoot = '/home/me/repo/.git';
-  const sock = endpointName(KEY, posixRoot, 'linux', '/run/user/1000/cowork-sync');
-  assert.equal(sock, `/run/user/1000/cowork-sync/${hmacHex(KEY, posixRoot).slice(0, 24)}.sock`);
-  assert.notEqual(endpointName(KEY2, posixRoot, 'linux', '/run/user/1000/cowork-sync'), sock);
+  const sock = endpointName(KEY, posixRoot, 'linux', '/run/user/1000/commonhold');
+  assert.equal(sock, `/run/user/1000/commonhold/${hmacHex(KEY, posixRoot).slice(0, 24)}.sock`);
+  assert.notEqual(endpointName(KEY2, posixRoot, 'linux', '/run/user/1000/commonhold'), sock);
   assert.equal(endpointName(KEY, posixRoot, 'darwin', '/tmp/cws-501'), `/tmp/cws-501/${hmacHex(KEY, posixRoot).slice(0, 24)}.sock`);
   assert.throws(() => endpointName(KEY, posixRoot, 'linux', null), TypeError, 'POSIX needs its socket directory');
 });
@@ -89,7 +89,7 @@ const parents = (...ps: string[]): Map<string, Entry> => new Map(ps.map((p) => [
 test('POSIX socket dir: 0700 owner-only accepted; a symlink swap, a wrong owner and a 101-byte path refuse SEC_REFUSE_SOCKET_PATH', async () => {
   assert.equal(SOCKET_PATH_MAX_BYTES, 100);
   const XDG = '/run/user/1000';
-  const DIR = '/run/user/1000/cowork-sync';
+  const DIR = '/run/user/1000/commonhold';
 
   // Created with mode 0o700 and accepted when lstat shows a directory, uid 1000, mode 0o40700.
   {
@@ -112,15 +112,15 @@ test('POSIX socket dir: 0700 owner-only accepted; a symlink swap, a wrong owner 
   }
   // The 100-byte limit counts UTF-8 bytes of the full socket path: exactly 100 accepted, 101 skipped for /tmp/cws-1000.
   {
-    const xdg100 = `/${'\u00e9'.repeat(28)}x`;    // 58 bytes: + '/cowork-sync/' (13) + 29 = 100
-    const xdg101 = `/${'\u00e9'.repeat(28)}xy`;   // 59 bytes → 101
-    assert.equal(Buffer.byteLength(`${xdg100}/cowork-sync/${SOCK}`), 100);
+    const xdg100 = `/${'\u00e9'.repeat(28)}xy`;   // 59 bytes: + '/commonhold/' (12) + 29 = 100
+    const xdg101 = `/${'\u00e9'.repeat(28)}xyz`;  // 60 bytes → 101
+    assert.equal(Buffer.byteLength(`${xdg100}/commonhold/${SOCK}`), 100);
     const r100 = await socketDir({ XDG_RUNTIME_DIR: xdg100 }, 1000, fakeFs(parents(xdg100, '/tmp'), []), SOCK);
-    assert.deepEqual(r100, { ok: true, dir: `${xdg100}/cowork-sync` });
+    assert.deepEqual(r100, { ok: true, dir: `${xdg100}/commonhold` });
     const calls: string[] = [];
     const r101 = await socketDir({ XDG_RUNTIME_DIR: xdg101 }, 1000, fakeFs(parents(xdg101, '/tmp'), calls), SOCK);
     assert.deepEqual(r101, { ok: true, dir: '/tmp/cws-1000' });
-    assert.ok(!calls.some((c) => c.includes('cowork-sync')), 'the over-long candidate is never touched');
+    assert.ok(!calls.some((c) => c.includes('commonhold')), 'the over-long candidate is never touched');
   }
   // A 95-byte socket name: both candidates exceed 100 bytes.
   {
@@ -141,6 +141,6 @@ test('POSIX socket dir: 0700 owner-only accepted; a symlink swap, a wrong owner 
     const calls: string[] = [];
     const r = await socketDir(env, 1000, fakeFs(parents('/tmp'), calls), SOCK);
     assert.deepEqual(r, { ok: true, dir: '/tmp/cws-1000' }, JSON.stringify(env));
-    assert.ok(!calls.some((c) => c.startsWith('mkdirp') && c.includes('cowork-sync')));
+    assert.ok(!calls.some((c) => c.startsWith('mkdirp') && c.includes('commonhold')));
   }
 });

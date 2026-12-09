@@ -13,9 +13,10 @@ import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import ts from 'typescript';
 import {
-  lintCommandFile, lintCrashpoints, lintHooksJson, lintHookThin, lintSource, lintTestSource, lintToolSource, type LintFinding,
+  lintCommandFile, lintCrashpoints, lintHooksJson, lintHookThin, lintMcpSchema, lintSource, lintTestSource, lintToolSource, type LintFinding,
 } from './rules.js';
 import { lintVizClientClosure, lintVizClientProgram, lintVizMainProgramDom, lintVizSource, vizAllowed } from './vizRules.js';
+import { toolSchemas } from '../../src/claude/client/mcp/tools.js';
 
 const CRASHPOINT_PORT = 'src/ports/crashpoint.ts';
 const CATALOGUE = 'test/crashpoints.json';
@@ -117,6 +118,8 @@ async function main(argv: string[]): Promise<number> {
   for (const full of commandFiles) findings.push(...lintCommandFile(path.relative(root, full).split(path.sep).join('/'), await readFile(full, 'utf8')));
   // L-HOOK-THIN (R5-03): the import graph of src/entry/{core,mcp}.ts, from source (lint runs before build).
   findings.push(...lintHookThin((rel) => readSource(root, rel)));
+  // L-MCP-SCHEMA (11 §3.10, CCI-47; Task 14): the live, non-live and too-old tool sets toolSchemas advertises.
+  for (const mode of ['live', 'nonlive', 'too_old'] as const) findings.push(...lintMcpSchema(toolSchemas(mode), mode));
   for (const f of findings) process.stderr.write(`${f.rule} ${f.file}:${f.line} ${f.message}\n`);
   const count = files.length + testFiles.length + scripts.length + hookFiles.length + commandFiles.length;
   process.stdout.write(`lint: ${count} files, ${findings.length} findings\n`);

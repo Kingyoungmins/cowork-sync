@@ -1,7 +1,7 @@
-# cowork-sync Individual Contributor Licence Agreement
+# commonhold Individual Contributor Licence Agreement
 
 This agreement is between you (the person sending a contribution) and the
-Licensor of cowork-sync, meaning the party named in the Notice of
+Licensor of commonhold, meaning the party named in the Notice of
 [LICENSE.md](LICENSE.md). It covers every contribution you send to the project.
 You keep the copyright in your contribution; this agreement only gives the
 Licensor the rights below.
@@ -11,7 +11,7 @@ Licensor the rights below.
 - **"Contribution"** means any code, documentation, test, design or other work
   that you submit to the project in any form (a pull request, a patch, an
   issue attachment or a comment meant to be included), now or later.
-- **"Project"** means cowork-sync and any software the Licensor makes from it.
+- **"Project"** means commonhold and any software the Licensor makes from it.
 
 ## 2. Copyright licence
 

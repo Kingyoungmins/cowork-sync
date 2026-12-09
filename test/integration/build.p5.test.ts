@@ -208,7 +208,7 @@ test('dist/hook.js embeds the three loader texts generated from the catalogs', (
   // Generated, not copied by hand: a changed PAUSED row of the en seed module reaches dist/hook.js and i18n/claude.en.json on the next build.
   const root = tempCheckout();
   const seed = join(root, 'src', 'i18n', 'claude', 'en', 'seed.ts');
-  const changed = 'cowork-sync is paused here by the user (a rebuilt row); edits are not coordinated.';
+  const changed = 'commonhold is paused here by the user (a rebuilt row); edits are not coordinated.';
   const seedText = readFileSync(seed, 'utf8');
   assert.ok(seedText.includes(JSON.stringify(LOADER_TEXTS.PAUSED.en)));
   writeFileSync(seed, seedText.replace(JSON.stringify(LOADER_TEXTS.PAUSED.en), JSON.stringify(changed)));
@@ -286,7 +286,7 @@ test('every entry keeps --version and the no-argument no-op', () => {
     const file = join(dist, `${name}.js`);
     const v = spawnSync(process.execPath, [file, '--version'], { encoding: 'utf8' });
     assert.equal(v.status, 0, `${name}.js --version failed: ${v.stderr}`);
-    assert.equal(v.stdout, `cowork-sync ${name} ${PLUGIN_VERSION}\n`);
+    assert.equal(v.stdout, `commonhold ${name} ${PLUGIN_VERSION}\n`);
     const noop = spawnSync(process.execPath, [file], { encoding: 'utf8', input: '' });
     assert.equal(noop.status, 0, `${name}.js without arguments failed: ${noop.stderr}`);
     assert.equal(noop.stdout, '', name);

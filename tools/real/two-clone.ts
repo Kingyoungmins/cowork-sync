@@ -584,7 +584,7 @@ export async function twoCloneRun(opts: TwoCloneOptions): Promise<TwoCloneReport
         heartbeatMs: machineMonoMs,
         paths: { workTree: p.dir, gitDir: join(p.dir, '.git'), coworkDir },
         branch, namespace: ns, url, display: `two-clone ${p.name}`,
-        pluginVersion: PLUGIN_VERSION, pluginSha: createHash('sha256').update(`cowork-sync two-clone ${PLUGIN_VERSION}`, 'utf8').digest('hex'),
+        pluginVersion: PLUGIN_VERSION, pluginSha: createHash('sha256').update(`commonhold two-clone ${PLUGIN_VERSION}`, 'utf8').digest('hex'),
         regions,
         regionSpec: regions.runtime.regionSpec, platform: process.platform, testBuild: true, testMutants: new Set(),   // the runtime's own (R4-55, X-111)
         ...plan3Ports(),   // Plan 3 Task 10 (R3-03, R3-04, R3-07)
