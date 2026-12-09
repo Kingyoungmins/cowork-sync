@@ -78,9 +78,9 @@ test('buildPayload never carries prompt text, command_args, tool_response conten
     { messaging_present: false, static_policy_hits: [{ setting: 'disableAllHooks', file: '/etc/m.json', scope: 'managed', value: 'true' }], evidence: null, target: null });
   assert.deepEqual(start, { event: 'SessionStart', source: 'resume', transcript_path: '/t/x.jsonl', messaging_present: false,
     static_policy_hits: [{ setting: 'disableAllHooks', file: '/etc/m.json', scope: 'managed', value: 'true' }] });
-  const upe = buildPayload(input('UserPromptExpansion', { expansion_type: 'slash_command', command_name: 'cowork-sync:cowork', command_args: 'status --flow',
+  const upe = buildPayload(input('UserPromptExpansion', { expansion_type: 'slash_command', command_name: 'commonhold:cowork', command_args: 'status --flow',
     command_source: 'plugin', prompt: '/cowork status --flow cws-fedcba9876543210' }), { root: ROOT }, extra());
-  assert.deepEqual(upe, { event: 'UserPromptExpansion', command_name: 'cowork-sync:cowork', verb: 'status', command_source: 'plugin',
+  assert.deepEqual(upe, { event: 'UserPromptExpansion', command_name: 'commonhold:cowork', verb: 'status', command_source: 'plugin',
     args_sha256: sha256hex('"--flow"'), nonces: ['cws-fedcba9876543210'], evidence: null });
 });
 
@@ -263,4 +263,20 @@ test('seatKeyOf hashes the socket name, never the token', () => {
   });
   assert.equal(seatKeyOf(env, 1), sha256hex(socket));
   assert.deepEqual(read, ['CLAUDE_CODE_MESSAGING_SOCKET']);
+});
+
+test('the rename: commonhold:cowork is the command name; cowork-sync:cowork and the bare cowork stay input aliases, and the payload never carries the old name', () => {
+  const upe = (name: string): Record<string, unknown> | null => buildPayload(input('UserPromptExpansion', { expansion_type: 'slash_command', command_name: name,
+    command_args: 'status', command_source: 'plugin', prompt: '/cowork status' }), { root: ROOT }, extra()) as unknown as Record<string, unknown> | null;
+  assert.equal(upe('commonhold:cowork')?.['command_name'], 'commonhold:cowork');
+  assert.equal(upe('cowork-sync:cowork')?.['command_name'], 'commonhold:cowork', 'the old name is read as the new one');
+  assert.equal(upe('cowork')?.['command_name'], 'cowork');
+  const h = { seat_key: K1, claude_pid: 4242, session_id: 's1', prompt_id: 'p1', agent_id: null, agent_type: null,
+    permission_mode: 'default', repo_root: ROOT, plugin_version: '0.6.0', hook_proto: 1 };
+  assert.notEqual(validateFrame('session', 'c2s', { t: 'hook', event: 'UserPromptExpansion', h, payload: upe('commonhold:cowork') }), null, 'the new name is a valid frame');
+  assert.equal(validateFrame('session', 'c2s', { t: 'hook', event: 'UserPromptExpansion', h, payload: { ...upe('cowork'), command_name: 'cowork-sync:cowork' } }), null,
+    'the old name is no longer a wire value');
+  const exp = (name: string): HookInput => input('UserPromptExpansion', { expansion_type: 'slash_command', command_name: name,
+    command_args: 'save "x"', prompt: '/cowork save "x"', prompt_id: 'p1', command_source: 'plugin' });
+  for (const name of ['commonhold:cowork', 'cowork-sync:cowork', 'cowork']) assert.notEqual(evidenceFor(exp(name), K1, 1n), null, name);
 });

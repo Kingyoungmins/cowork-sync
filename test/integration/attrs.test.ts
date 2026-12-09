@@ -62,6 +62,22 @@ test('AttrCache: check-attr under attr.tree reads the attributes of EPOCH_BASE f
   }
 });
 
+test('the rename: commonhold=off is an alias of cowork-sync=off; another value of either is no off', async () => {
+  const f = await makeRepoFixture('attrs-alias');
+  const { repo } = hermeticRepo(f);
+  try {
+    const base = await commitFiles(f, {
+      '.gitattributes': ['new.txt commonhold=off', 'old.txt cowork-sync=off', 'both.txt cowork-sync=off commonhold=off', 'on.txt commonhold=on', 'set.txt commonhold', ''].join('\n'),
+      'a.txt': 'x\n',
+    });
+    const snap = await new AttrCache(repo, realFs).snapshot(base, ['new.txt', 'old.txt', 'both.txt', 'on.txt', 'set.txt', 'plain.txt']);
+    assert.deepEqual(['new.txt', 'old.txt', 'both.txt', 'on.txt', 'set.txt', 'plain.txt'].map((p) => snap.get(p).coworkOff), [true, true, true, false, false, false]);
+    assert.deepEqual(snap.get('new.txt'), { ...NONE, coworkOff: true }, 'the alias changes nothing else');
+  } finally {
+    await f.cleanup();
+  }
+});
+
 test('check-attr under attr.tree ignores a working-tree .gitattributes edit', async () => {
   const f = await makeRepoFixture('attrs-worktree');
   const { repo } = hermeticRepo(f);

@@ -8,5 +8,5 @@ const argv = process.argv.slice(2);
 if (argv[0] === 'serve') {
   await main(argv, VIZ_ASSETS);
 } else if (argv.includes('--version')) {
-  process.stdout.write(`cowork-sync viz ${PLUGIN_VERSION}\n`);
+  process.stdout.write(`commonhold viz ${PLUGIN_VERSION}\n`);
 }

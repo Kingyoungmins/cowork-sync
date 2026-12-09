@@ -59,7 +59,7 @@ const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/gu;
  * The slash command of the plugin's commands/cowork.md: Claude Code names a plugin command `/<plugin>:<file>` (Claude Code 2.1.270
  * does not resolve the bare `/cowork`), so the full name is the one that always works.
  */
-export const SLASH_COMMAND = '/cowork-sync:cowork';
+export const SLASH_COMMAND = '/commonhold:cowork';
 
 /** The command prefix a person types: SLASH_COMMAND in a slash command, else `node "<plugin root>/dist/cli.js"` quoted for the terminal. */
 export function commandPrefix(slash: boolean, pluginRoot: string, platform: NodeJS.Platform): string {
@@ -127,7 +127,7 @@ async function dispatch(argv: readonly string[], env: CoworkEnv, o: Out): Promis
     case 'help': {
       const text = render('UI_COWORK_HELP', { version: PLUGIN_VERSION, c: o.c }, 'terminal', 'en');
       // Without arguments (a terminal, or a slash command) the help goes to stderr: cli.js run bare prints nothing on stdout (Plan 1's
-      // bundle check). The slash command's shell line merges stderr into its output (2>&1), so `/cowork-sync:cowork` alone shows it.
+      // bundle check). The slash command's shell line merges stderr into its output (2>&1), so `/commonhold:cowork` alone shows it.
       if (argv.length === 0) env.err(text);
       else env.out(text);
       return 0;

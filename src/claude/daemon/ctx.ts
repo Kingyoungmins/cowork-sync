@@ -51,6 +51,10 @@ export interface HookRequest {
   extend(ms: number): boolean;                                                       // SUSPECT only, once (CCI-17)
   turn: { doorbell: boolean; newTurn: boolean; origin: 'human' | 'wake' } | null;    // set by step turn.prompt (UserPromptSubmit) for the steps after it
   trigger: EditTrigger | null;                                                       // A12-1: set by post.edit and txn.close, read by checkpoint.trigger (Task 13)
+  /** Additive (Task 10, A8-2 "after the reply"): work a step queues for after the reply write — the gate's pre-image settle (a git process
+   *  that must not run on the reply path, CCI-12). The server runs each once, in order, after sc.send; a failure is logged, never answered.
+   *  Optional so the HookRequest literals other suites build keep compiling; a step finding none defers the work to the next macrotask. */
+  afterReply?: Array<() => Promise<void>>;
 }
 
 export interface ReplyDraft {

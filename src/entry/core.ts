@@ -6,5 +6,5 @@ import { PLUGIN_VERSION } from '../version.js';
 export { main } from '../claude/client/hookCore.js';
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href && process.argv.slice(2).includes('--version')) {
-  process.stdout.write(`cowork-sync core ${PLUGIN_VERSION}\n`);
+  process.stdout.write(`commonhold core ${PLUGIN_VERSION}\n`);
 }

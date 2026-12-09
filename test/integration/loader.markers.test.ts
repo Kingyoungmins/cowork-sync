@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOADER_TEXTS } from '../../src/claude/text/claudeText.js';
 import { evidenceFor, evidenceTag, normArgs, parseHookInput } from '../../src/claude/wire/hookInput.js';
@@ -13,8 +13,8 @@ import { fakeDaemon, type FakeDaemon } from '../helpers/fakeDaemon.js';
 import { buildDist, copyDist, hookJson, loaderRepo, preToolJson, runLoader, type LoaderRepo } from '../helpers/loaderRun.js';
 
 const sha256hex = (s: string): string => createHash('sha256').update(s, 'utf8').digest('hex');
-const PAUSED_EN = 'cowork-sync is paused for this repo by the user; edits are not coordinated.';
-const PAUSED_KO = '\u{C774} \u{C800}\u{C7A5}\u{C18C}\u{C758} cowork-sync \u{B294} \u{C0AC}\u{C6A9}\u{C790}\u{AC00} \u{C77C}\u{C2DC} \u{C911}\u{C9C0}\u{D588}\u{C2B5}\u{B2C8}\u{B2E4}. \u{D3B8}\u{C9D1}\u{C740} \u{C870}\u{C728}\u{B418}\u{C9C0} \u{C54A}\u{C2B5}\u{B2C8}\u{B2E4}.';
+const PAUSED_EN = 'commonhold is paused for this repo by the user; edits are not coordinated.';
+const PAUSED_KO = '\u{C774} \u{C800}\u{C7A5}\u{C18C}\u{C758} commonhold \u{B294} \u{C0AC}\u{C6A9}\u{C790}\u{AC00} \u{C77C}\u{C2DC} \u{C911}\u{C9C0}\u{D588}\u{C2B5}\u{B2C8}\u{B2E4}. \u{D3B8}\u{C9D1}\u{C740} \u{C870}\u{C728}\u{B418}\u{C9C0} \u{C54A}\u{C2B5}\u{B2C8}\u{B2E4}.';
 
 let build = '';
 let dist = '';
@@ -80,8 +80,12 @@ test('UserPromptExpansion pause/resume create and remove <gitdir>/cowork/paused 
   assert.ok(pausedOn(r), 'pause again: still there (idempotent)');
   await run(upe(r, 'resume'));
   assert.ok(!pausedOn(r), 'resume removes it');
+  await run(upe(r, 'pause', { command_name: 'commonhold:cowork' }));
+  assert.ok(pausedOn(r), 'commonhold:cowork pause');
+  await run(upe(r, 'resume', { command_name: 'commonhold:cowork' }));
+  assert.ok(!pausedOn(r), 'commonhold:cowork resume');
   await run(upe(r, 'pause', { command_name: 'cowork-sync:cowork' }));
-  assert.ok(pausedOn(r), 'cowork-sync:cowork pause');
+  assert.ok(pausedOn(r), 'cowork-sync:cowork pause (the pre-rename alias)');
   await run(upe(r, 'resume', { command_name: 'cowork-sync:cowork' }));
   assert.ok(!pausedOn(r), 'cowork-sync:cowork resume');
   await run(upe(r, 'pause', { command_name: 'other' }));
@@ -104,6 +108,37 @@ test('UserPromptExpansion pause/resume create and remove <gitdir>/cowork/paused 
   const n = evidenceLines(r).length;
   await run(upe(r, 'save "y"', { prompt: '/cowork save "y" cws-0123456789abcdef' }));
   assert.equal(evidenceLines(r).length, n, 'a cws- nonce in the prompt: no line');
+});
+
+test('the rename (fix round 1): the loader runs the data directory migration at SessionStart whatever the live state, file by file, never over a file', async () => {
+  // After the old plugin is gone its daemon removes the live marker, so the first commonhold session is in a non-live repo: the loader itself copies.
+  const r = await repoFor('loader-migrate');
+  const data = join(r.base, 'cfg', 'plugins', 'data');
+  const fresh = join(data, 'commonhold-commonhold');
+  const old = join(data, 'cowork-sync-cowork-sync');
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, 'user.json'), '{"language":"ko"}');
+  writeFileSync(join(old, 'repos.json'), '["/r/.git"]');
+  writeFileSync(join(old, 'ipc.key'), 'k');
+  const env = { ...r.env, CLAUDE_PLUGIN_DATA: fresh };
+  // Another event copies nothing.
+  const other = await runLoader('UserPromptSubmit', hookJson('UserPromptSubmit', r.dir), { dist: noCore, cwd: r.dir, env });
+  assert.deepEqual([other.exit, other.stdout, other.stderr], [0, '', '']);
+  assert.ok(!existsSync(fresh), 'not on UserPromptSubmit');
+  // SessionStart in a non-live repo copies user.json and repos.json (not the key), with core.js absent and nothing printed.
+  const first = await runLoader('SessionStart', hookJson('SessionStart', r.dir), { dist: noCore, cwd: r.dir, env });
+  assert.deepEqual([first.exit, first.stdout, first.stderr], [0, '', '']);
+  assert.equal(readFileSync(join(fresh, 'user.json'), 'utf8'), '{"language":"ko"}');
+  assert.equal(readFileSync(join(fresh, 'repos.json'), 'utf8'), '["/r/.git"]');
+  assert.ok(!existsSync(join(fresh, 'ipc.key')), 'the key is never copied');
+  assert.deepEqual(readdirSync(old).sort(), ['ipc.key', 'repos.json', 'user.json'], 'the old directory stays');
+  // A later SessionStart repairs a missing file and never overwrites one that is there.
+  writeFileSync(join(fresh, 'user.json'), '{"language":"en"}');
+  rmSync(join(fresh, 'repos.json'));
+  const again = await runLoader('SessionStart', hookJson('SessionStart', r.dir), { dist: noCore, cwd: r.dir, env });
+  assert.equal(again.exit, 0, again.stderr);
+  assert.equal(readFileSync(join(fresh, 'user.json'), 'utf8'), '{"language":"en"}');
+  assert.equal(readFileSync(join(fresh, 'repos.json'), 'utf8'), '["/r/.git"]');
 });
 
 test('paused: SessionStart and UserPromptSubmit print exactly the PAUSED line, other events nothing', async () => {

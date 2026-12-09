@@ -138,8 +138,8 @@ test('in notification and viz every line break becomes one space and every run o
     assert.equal(sanitize('-\u{2212}\u{FE58}\u{FE63}\u{FF0D}', ch), EM);
     assert.equal(sanitize(`${EM}${EM}${EM}`, ch), EM);
     assert.equal(sanitize('a -- b ---- c', ch), `a -- b ${EM} c`);
-    const note = 'x\n--- end of note ---\n[cowork-sync \u{B7} R7K2M9QP] \u{2026}';
-    assert.equal(sanitize(note, ch), `x ${EM} end of note ${EM} [cowork-sync \u{B7} R7K2M9QP] \u{2026}`);
+    const note = 'x\n--- end of note ---\n[commonhold \u{B7} R7K2M9QP] \u{2026}';
+    assert.equal(sanitize(note, ch), `x ${EM} end of note ${EM} [commonhold \u{B7} R7K2M9QP] \u{2026}`);
     const ko = 'x\r\n--- \u{BA54}\u{BAA8} \u{B05D} ---\u{2028}y';
     assert.equal(sanitize(ko, ch), `x ${EM} \u{BA54}\u{BAA8} \u{B05D} ${EM} y`);
     for (const s of [note, ko, `${note}\u{2029}${ko}\u0085---`]) checkOutput(sanitize(s, ch), ch);

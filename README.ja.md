@@ -2,7 +2,14 @@
 
 # commonhold
 
-ウェブサイト（英語）: [kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
+> 旧名は cowork-sync で、コマンドは `/commonhold:cowork` になりました。設定を引き継ぐには、次の順に進めてください。
+> 1. 同期を動かしている各クローンで、旧コマンドで止めます: `/cowork-sync:cowork stop`。
+> 2. 下の手順で commonhold を入れ、旧プラグインを無効にします: `claude plugin disable cowork-sync@cowork-sync`。
+> 3. Claude Code のセッションを 1 つ開きます。開始時に commonhold が旧データフォルダ（`plugins/data/cowork-sync-cowork-sync`）の `user.json` と `repos.json` を自分のフォルダへコピーします。自分のフォルダにまだないファイルだけをコピーし、旧フォルダは変更も削除もしません。
+> 4. 旧プラグインを削除します: `claude plugin uninstall cowork-sync@cowork-sync --keep-data`。`--keep-data` を付けないと Claude Code は旧データフォルダを削除します。手順 3 より前に削除されると、その設定は失われます。
+> 5. 同期を再開します: `/commonhold:cowork start`。
+
+ウェブサイト（英語）: [kingyoungmins.github.io/commonhold](https://kingyoungmins.github.io/commonhold/)
 
 commonhold は、1 つの git ブランチの作業ツリーを、複数のクローン間でリアルタイムに同期する Claude Code プラグインです。チームメンバーはそれぞれ自分の PC で、自分のクローンを使い、自分の Claude Code セッションで作業します。誰かがファイルを保存すると、その変更が全員の作業ツリーに届きます。通信経路はプロジェクト自身の git リモートだけで、サーバーはありません。
 
@@ -28,30 +35,30 @@ commonhold は個人のソース公開型（source-available）プロジェク�
 Claude Code のセッションで:
 
 ```text
-/plugin marketplace add Kingyoungmins/cowork-sync
-/plugin install cowork-sync@cowork-sync
+/plugin marketplace add Kingyoungmins/commonhold
+/plugin install commonhold@commonhold
 ```
 
 またはシェルから:
 
 ```sh
-claude plugin marketplace add Kingyoungmins/cowork-sync
-claude plugin install cowork-sync@cowork-sync
+claude plugin marketplace add Kingyoungmins/commonhold
+claude plugin install commonhold@commonhold
 ```
 
-`/reload-plugins` を実行する（または Claude Code を再起動する）と読み込まれます。このマーケットプレイスでは、更新は自動で行われません。更新するには `/plugin marketplace update cowork-sync` を実行し、続けて `claude plugin update cowork-sync@cowork-sync` を実行します。プラグインを削除するには `claude plugin uninstall cowork-sync@cowork-sync` を実行します。
+`/reload-plugins` を実行する（または Claude Code を再起動する）と読み込まれます。このマーケットプレイスでは、更新は自動で行われません。更新するには `/plugin marketplace update commonhold` を実行し、続けて `claude plugin update commonhold@commonhold` を実行します。プラグインを削除するには `claude plugin uninstall commonhold@commonhold` を実行します。
 
 ## 使い方
 
-自分のクローンで Claude Code を開き、下のコマンドを入力します。Claude Code では、このプラグインのコマンド名は `/cowork-sync:cowork` になります。この名前を省略せずに入力してください。同じ動詞（verb）はターミナルからも `node "<plugin folder>/dist/cli.js" <verb>` として実行できます。そのパスは `/cowork-sync:cowork view` で表示されます。
+自分のクローンで Claude Code を開き、下のコマンドを入力します。Claude Code では、このプラグインのコマンド名は `/commonhold:cowork` になります。この名前を省略せずに入力してください。同じ動詞（verb）はターミナルからも `node "<plugin folder>/dist/cli.js" <verb>` として実行できます。そのパスは `/commonhold:cowork view` で表示されます。
 
 | コマンド | 内容 |
 | :- | :- |
-| `/cowork-sync:cowork start [--branch <b>]` | このリポジトリの現在のブランチで同期を開始します。最初の PC がリモートに共有ボードを作成し、以降の PC はそれに参加します。デーモンはバックグラウンドで動き続けます。 |
-| `/cowork-sync:cowork status` | 短い概要を表示します。状態（`ok`、`degraded`、`offline`、`frozen`、`down` など）、ブランチ、公開または適用待ちの内容です。 |
-| `/cowork-sync:cowork view` | 読み取り専用ビューアを開くコマンドを表示します。ビューアはターミナルからのみ開けます。表示されたコマンドをターミナルで実行すると、ブラウザで開きます。お使いのビルドにまだビューアのプロセスがない場合は、`RF_VIZ_START_FAILED` で拒否されます（[CHANGELOG.md](CHANGELOG.md) を参照）。 |
-| `/cowork-sync:cowork stop` | デーモンを正常に停止します。ファイルはそのまま残ります。 |
-| `/cowork-sync:cowork help` | コマンドの一覧を表示します。 |
+| `/commonhold:cowork start [--branch <b>]` | このリポジトリの現在のブランチで同期を開始します。最初の PC がリモートに共有ボードを作成し、以降の PC はそれに参加します。デーモンはバックグラウンドで動き続けます。 |
+| `/commonhold:cowork status` | 短い概要を表示します。状態（`ok`、`degraded`、`offline`、`frozen`、`down` など）、ブランチ、公開または適用待ちの内容です。 |
+| `/commonhold:cowork view` | 読み取り専用ビューアを開くコマンドを表示します。ビューアはターミナルからのみ開けます。表示されたコマンドをターミナルで実行すると、ブラウザで開きます。お使いのビルドにまだビューアのプロセスがない場合は、`RF_VIZ_START_FAILED` で拒否されます（[CHANGELOG.md](CHANGELOG.md) を参照）。 |
+| `/commonhold:cowork stop` | デーモンを正常に停止します。ファイルはそのまま残ります。 |
+| `/commonhold:cowork help` | コマンドの一覧を表示します。 |
 
 コマンドが拒否されると、コード付きの理由と、実行すべきコマンドを示す `next:` 行が表示されます。デーモン自体が起動を拒否した場合は、`the daemon did not start; it said:` の後にデーモン自身の出力行が続きます。
 

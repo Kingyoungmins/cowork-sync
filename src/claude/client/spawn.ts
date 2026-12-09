@@ -5,7 +5,7 @@
 // P5-EC-4): in a test build only, COWORK_TEST_MUTANT=M27 hands the caller's whole environment over instead. The SEC-36 checksum check of the
 // runtime copy is Plan 7's (X5-35).
 import { spawn as childSpawn } from 'node:child_process';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { ClientMutantId } from '../wire/frames.js';
 import { buildDaemonEnv } from '../../git/env.js';
 import { errnoCode, type Fs } from '../../ports/fs.js';
@@ -98,6 +98,48 @@ export async function copyRuntime(pluginRoot: string, dataDir: string, version: 
     return 'failed';
   } finally {
     if (tmp !== null) await fs.rmrf(tmp).catch(() => {});
+  }
+}
+
+/** The rename (commonhold, 2026-12-07): the data directory of the official install moved from <config>/plugins/data/cowork-sync-cowork-sync to
+ *  …/commonhold-commonhold, because Claude Code names it after the plugin id. */
+const MIGRATED_FROM: Readonly<Record<string, string>> = Object.freeze({ 'commonhold-commonhold': 'cowork-sync-cowork-sync' });
+/** What the migration carries: the user's preferences and the checkout registry. ipc.key is not copied (a copy would not keep the key file's
+ *  owner-only protection; start makes a new key), nor runtime/ (SessionStart copies this version's bundles). */
+const MIGRATED_FILES = ['user.json', 'repos.json'] as const;
+
+/** The data directory migration of the rename, run at SessionStart (by the loader whatever the live state, src/entry/hook.ts step 1a, and again by
+ *  runCore for in-process callers): when <dataDir> is named commonhold-commonhold and its sibling cowork-sync-cowork-sync is a real directory,
+ *  each of user.json and repos.json is decided on its own (fix round 1): missing in <dataDir> and a regular file in the old directory → copied in
+ *  with an exclusive create (a file already there, or a concurrent SessionStart's copy, is never overwritten). So a copy cut short is completed by
+ *  the next SessionStart. At least one file copied → 'migrated'. The old directory is never changed or removed: a daemon of the old plugin may
+ *  still hold it, and a move could lose it on Windows. Anything else → 'none'; a failed step → 'failed' (never thrown; the session goes on with
+ *  defaults). */
+export async function migrateDataDir(dataDir: string, fs: Fs): Promise<'migrated' | 'none' | 'failed'> {
+  const from = MIGRATED_FROM[basename(dataDir)];
+  if (from === undefined) return 'none';
+  try {
+    const missing: string[] = [];
+    for (const name of MIGRATED_FILES) if ((await fs.lstat(join(dataDir, name))) === null) missing.push(name);
+    if (missing.length === 0) return 'none';
+    const old = join(dirname(dataDir), from);
+    if ((await fs.lstat(old))?.isDirectory !== true) return 'none';
+    let copied = 0;
+    for (const name of missing) {
+      const st = await fs.lstat(join(old, name));
+      if (st === null || !st.isFile) continue;
+      const bytes = await fs.readFile(join(old, name));
+      await fs.mkdirp(dataDir, 0o700);
+      try {
+        await fs.writeFileExclusive(join(dataDir, name), bytes, 0o600);
+        copied += 1;
+      } catch (e) {
+        if (errnoCode(e) !== 'EEXIST') throw e;
+      }
+    }
+    return copied > 0 ? 'migrated' : 'none';
+  } catch {
+    return 'failed';
   }
 }
 

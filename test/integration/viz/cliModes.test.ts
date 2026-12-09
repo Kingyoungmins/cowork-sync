@@ -259,7 +259,7 @@ test('T-VIZ-lints (UX-01): every string runView passes to out() and err() is a r
     add('tty open failure', view(f, ['--demo'], { opens: false }), 0, ['UI_VIZ_URL']);
     add('UNC repo', view(f, ['--repo', '\\\\server\\share']), 1, ['RF_VIZ_REPO_NOT_LIVE']);
     add('device demo', view(f, ['--demo=\\\\.\\pipe\\x']), 1, ['RF_VIZ_DEMO_INVALID']);
-    add('no data dir', view(f, ['--demo'], { env: { CLAUDE_PLUGIN_ROOT: '/home/me/.claude/plugins/cache/test-market/cowork-sync/0.6.0' }, over: { home: 'relative home' } }), 1, ['RF_VIZ_START_FAILED']);
+    add('no data dir', view(f, ['--demo'], { env: { CLAUDE_PLUGIN_ROOT: '/home/me/.claude/plugins/cache/test-market/commonhold/0.6.0' }, over: { home: 'relative home' } }), 1, ['RF_VIZ_START_FAILED']);
     const failing: OwnerProbe = { posix: async () => null, euid: () => null, windows: async () => null };
     add('data dir fails', view(f, ['--demo'], { over: { ownerProbe: failing } }), 1, ['RF_VIZ_START_FAILED']);
     add('no git', view(f, ['--repo', f.root], { env: { CLAUDE_PLUGIN_DATA: f.dataDir, PATH: join(f.root, 'empty') } }), 1, ['START_TOOL_VERSION']);
@@ -303,7 +303,7 @@ test('refusals print in the 10-product §3.4 two-line format with the 12 §1.2 n
       assert.equal(rec.errs.length, 1, code);
       const lines = (rec.errs[0] as string).split('\n');
       assert.equal(lines.length, 2, code);
-      assert.match(lines[0] as string, new RegExp(`^cowork-sync: \\S.* \\[${code}\\]$`), code);
+      assert.match(lines[0] as string, new RegExp(`^commonhold: \\S.* \\[${code}\\]$`), code);
       assert.equal(lines[1], `next: ${NEXT[code]}`, code);
       assert.equal(rec.spawned.length, spawned, code);
     }
@@ -411,7 +411,7 @@ test('cli.js view is dispatched; --version and the no-argument no-op are unchang
 
     const version = cli('--version');
     assert.equal(version.status, 0);
-    assert.equal(version.stdout, `cowork-sync cli ${PLUGIN_VERSION}\n`);
+    assert.equal(version.stdout, `commonhold cli ${PLUGIN_VERSION}\n`);
     const none = cli();
     assert.equal(none.status, 0);
     assert.equal(none.stdout, '');

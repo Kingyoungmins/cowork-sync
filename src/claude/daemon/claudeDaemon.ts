@@ -150,8 +150,8 @@ import { plan5WakeScope } from './wakeScope.js';
 import { neverRing } from './ring.js';
 import { codeOnlyDigest, dropDigestSeat, type DigestPort, type SlotExtraPort } from './carriers.js';
 import { noDueRequests } from './stop.js';
-import { noFlowEntries, noWrap } from './flow.js';
-import { unavailableScan, canaryScan, outboxCoord } from './mcpTools.js';
+import { noFlowEntries, noWrap, registerFlowRequests } from './flow.js';
+import { unavailableScan, canaryScan, outboxCoord, registerMcpRequests } from './mcpTools.js';
 import { plan3RevertView } from './undoView.js';
 import type { DaemonCtx } from './ctx.js';
 
@@ -217,7 +217,7 @@ import { newPeerId } from '../../board/ids.js';
 import { VersionPolicy } from './versions.js';
 import { SeatRegistry } from './seats.js';
 import { SeatLeasePort } from './seatLease.js';
-import { engineView } from './engineView.js';
+import { engineView, readSymlinks } from './engineView.js';
 import { ClaudeServer } from './server.js';
 import { TICK_ORDER, registerTicker, runTicker } from './pipeline.js';
 import { EventStore, routeHoldCode } from './events.js';
@@ -234,12 +234,15 @@ import { DiskSnapshots } from './hookRead.js';
 import { SeatHealth } from './health.js';
 import { Liveness } from './liveness.js';
 import { ShadowRecorder } from './shadow.js';
-import { ViewBlobs, ReadSets } from './post.js';
-import { ApplyJournal } from './attribJournal.js';
+import { ViewBlobs, ReadSets, dropPostSeat, postState, scanRecords, withLateQueue } from './post.js';   // Task 12: post.ts registers post.edit and post.read
+import { ApplyJournal, subscribeJournal } from './attribJournal.js';   // Task 12: registers journal.attribution
+import { subscribeTxnClose } from './txnClose.js';            // Task 12: registers txn.close
 import { EditCheckpoints } from './editCheckpoints.js';
 import { EvidenceStore } from './evidence.js';
-import { ActingVerbRegistry } from './acting.js';
+import { ActingVerbRegistry, registerActingRequests, registerPlan5Verbs } from './acting.js';
 import { HumanActivity } from './since.js';
+import './gate.js';        // Task 10: registers the gate.edit step at module load
+import './shellGate.js';   // Task 10: registers the gate.shell step at module load
 
 export interface ClaudeDaemonDeps { repo: LiveRepo; key: Buffer; endpoint: string; pluginVersion: string; ports: DaemonPorts; log: Log; security: SecurityLog; trace: Trace;
   /** plan:1324: the twelve members; the composition copies the object (never writes the caller's) and binds its two slots
@@ -291,7 +294,16 @@ let daemonTickersRegistered = false;
 function registerDaemonTickers(): void {
   if (daemonTickersRegistered) return;
   daemonTickersRegistered = true;
-  registerTicker('seats', (c) => { return c.seats.tick(); });
+  // Task 9: SeatHealth.tick rides the seat tick (the `health` ticker id stays unregistered); a ctxOverrides double without
+  // tick is skipped. Review minors: every 1 s run (a 5 s throttle put NO_HOOKS at 10–15 s; trigger (1) also decides at its
+  // own deadline), and never awaited — its freeze transitions wait for the engine's operation in flight, which must not
+  // hold up the turn, idle, meter, ring and lease tickers behind it.
+  registerTicker('seats', async (c) => {
+    await c.seats.tick();
+    const h = c.health as Partial<SeatHealth>;
+    if (h.tickSafe !== undefined) h.tickSafe();
+    else void h.tick?.()?.catch(() => undefined);
+  });
   // F2 #7 (decision 7-24): the 1 s window roll of the live PULL_MODE-flagged seats (06 §3.11.4: PULL_MODE ends at the
   // next budget hour, also on an idle seat); only flagged seats are touched, so no unflagged seat's window is anchored
   // by the ticker (the lazy anchoring at the first hook stays, plan:1626).
@@ -365,6 +377,10 @@ export function createClaudeDaemon(d: ClaudeDaemonDeps): ClaudeDaemon {
 
   // Decision 7-8 (F2 #69, #77): the one SignalPump's engine — queues before the first attach, then the attached Engine.
   const engineRef: { current: Engine | null } = { current: null };
+  const attachedEngine = (): Engine => {
+    if (engineRef.current === null) throw new Error('no engine attached');
+    return engineRef.current;
+  };
   const preAttachSignals: Array<{ s: CsSignal; resolve: () => void; reject: (e: unknown) => void }> = [];
   const pumpEngine = {
     signal(s: CsSignal): Promise<void> {
@@ -434,9 +450,9 @@ export function createClaudeDaemon(d: ClaudeDaemonDeps): ClaudeDaemon {
     dropDigestSeat(ctxHolder.ctx!, id);   // t7a fix round 1: the seat's digest seen set dies with the seat (bounded state)
     meter.drop(id);                                                    // F2 #57: no meter window outlives its seat
   });
-  const journal = new ApplyJournal();
-  const views = new ViewBlobs();
-  const readSets = new ReadSets();
+  const journal = new ApplyJournal(() => d.ports.clock.monoMs());   // Task 12: READ_REPLACED's clock
+  const views = new ViewBlobs((s) => reads.release(s));           // Task 12: a replaced view blob returns its reference
+  const readSets = new ReadSets(() => d.ports.clock.monoMs());
   const versions = new VersionPolicy({ pluginVersion: d.pluginVersion, hookProto: d.hookProto ?? HOOK_PROTO });
   const seatLease = new SeatLeasePort(
     { leaseSeats: () => seatsHolder.registry?.leaseSeats() ?? [], pidAlive: d.pidAlive, queuePeerIdle: () => seatsHolder.registry?.queuePeerIdle() },
@@ -469,12 +485,23 @@ export function createClaudeDaemon(d: ClaudeDaemonDeps): ClaudeDaemon {
   unsubscribes.push(leases.onExpired((l) => { windows.onExpiry(l, windows.writerWroteAfter(l.path, l.acquiredMono)); }));
   unsubscribes.push(m.defer.onApplied((detail) => { windows.onWriterApplied(detail); }));
   void unsubscribes;   // kept: a future teardown unsubscribes; the objects outlive every engine
-  m.health = new SeatHealth(ctx, { setFreezeReason: async () => undefined });   // decision 7-8 (Task 9 rebinds)
+  // Task 9 (decision 7-8 rebound): SeatHealth drives the attached Engine at call time (a freeze before the first attach is
+  // re-aligned by onEngineAttached), and its SESSION_END/SEAT_HOOK lines carry the heartbeat clock (diedWithHost's input).
+  m.health = new SeatHealth(ctx, {
+    setFreezeReason: (r, on, cause) => engineRef.current?.setFreezeReason(r, on, cause) ?? Promise.resolve(),
+    heartbeatMs: d.heartbeatMs ?? machineMonoMs,
+  });
   m.liveness = new Liveness(ctx, { pluginEnabled: async () => true, keyHash: async () => null, runtimeExists: async () => true, shutdown: async () => undefined });   // decision 7-9
   m.shadows = new ShadowRecorder(ctx);
   m.checkpoints = new EditCheckpoints(ctx);
-  m.evidence = new EvidenceStore(ctx, d.key);
+  m.evidence = new EvidenceStore(ctx, d.key, d.heartbeatMs ?? machineMonoMs);   // review fix 1: mono_ns is the machine clock (R-35's source)
   m.acting = new ActingVerbRegistry(ctx);
+  // Task 15 (R5-13, X-59): done and resolve over the engine attached at call time (no engine yet: the handler throws and the
+  // connection fails closed, R-F2-14; the CLI reports DAEMON_DOWN). Plan 7 Task 11 deletes this line with its own handlers.
+  registerPlan5Verbs(ctx.acting, {
+    done: () => { attachedEngine().done(); },
+    resolve: (id, verb, o) => attachedEngine().resolve(id, verb, o),
+  }, () => engineRef.current !== null);   // review fix 4: DAEMON_DOWN before the evidence is consumed
   m.activity = new HumanActivity(ctx, { markSince: () => undefined, foldedHeight: () => 0 }, ctx.prefs);   // decision 7-8
   m.ring = new Ringer(ctx, (seatId, f) => serverHolder.server?.sendToSeat(seatId, f) ?? false);   // Task 6: over the real ctx (the ring ticker reads ports.random, seats, trace)
 
@@ -486,6 +513,15 @@ export function createClaudeDaemon(d: ClaudeDaemonDeps): ClaudeDaemon {
       if (v !== undefined) target[k] = v;
     }
   }
+
+  // Task 12 (after the overrides, so a double is the one subscribed): the hookless TXN closes run closeTxn (txn.close
+  // carries the hook-carried ones itself); every apply is journaled (ATTRIBUTION, READ_REPLACED); slotExtra is wrapped
+  // by the late-slot queue (F05-08); the seat's end drops its view blobs, read sets, late items and previous-call instant (dropPostSeat).
+  unsubscribes.push(subscribeTxnClose(ctx));
+  unsubscribes.push(subscribeJournal(ctx));
+  const post = postState(ctx);
+  bindings.slotExtra = withLateQueue(bindings.slotExtra, post.late);
+  seats.onEnd(async (seat) => { if (seat.seatId !== null) dropPostSeat(ctx, seat.seatId); });
 
   const subs: { status: (() => void) | null; holdCode: (() => void) | null } = { status: null, holdCode: null };   // decision 7-21
   const tickerState = { armed: false, stopped: false };
@@ -529,8 +565,10 @@ export function createClaudeDaemon(d: ClaudeDaemonDeps): ClaudeDaemon {
       const gen = ++attachGen;                                                                 // decision 7-21: the newest attach wins
       // (the git port goes back to boundRepo, the bound core's, when this attach fails)
       gitHolder.repo = core.repo;                                                              // decision 7-23, before convertLeftovers (it hashes deny shadows)
+      let symlinks = true;
       try {
-        await ctx.shadows.convertLeftovers();                                                  // A5-12, first (06 §3.6.6 step 7)
+        await ctx.shadows.convertLeftovers({ holds: core.holds, repo: core.repo });            // A5-12, first (06 §3.6.6 step 7); Task 11: this core's registry (EngineView is not bound yet)
+        symlinks = await readSymlinks(core.repo);                                              // gate row 7: core.symlinks, once per bind
       } catch (e) {
         if (gen === attachGen) gitHolder.repo = boundRepo;
         throw e;
@@ -543,11 +581,19 @@ export function createClaudeDaemon(d: ClaudeDaemonDeps): ClaudeDaemon {
       let view: EngineView;
       let revert: RevertViewPort | null;
       try {
-        view = engineView(engine, core);                                                       // A5-12, the EngineView
+        view = engineView(engine, core, { symlinksEnabled: symlinks, overlay: postState(ctx).overlay });   // A5-12, the EngineView; A12-3's overlay
         revert = ownRevertView ? plan3RevertView(core) : null;                                 // plan:1301: the composition's slot, per core
         ctx.checkpoints.attachEngine(engine);                                                  // A5-12 (the R5-55 neutral until Task 13), R5-55's order
         holdOff = core.onHoldCode((r) => { routeHoldCode(r, ctx); });                         // A8-9: Task 7's routeHoldCode consumes every hold-code raise
-        statusOff = engine.onStatus((s) => ctx.transitions.observe(s, d.ports.clock.monoMs()));   // A7-6: every status.json reaches Transitions (decision 7-7)
+        statusOff = engine.onStatus((s) => {
+          ctx.transitions.observe(s, d.ports.clock.monoMs());                                  // A7-6: every status.json reaches Transitions (decision 7-7)
+          try {
+            scanRecords(ctx, postState(ctx).told);                                             // Task 12 (A12-10): records from a seat's own change, PIN context
+          } catch (e) {
+            d.log.write('error', 'DAEMON_INTERNAL_ERROR', { where: 'scanRecords', error: errText(e) });
+          }
+          void postState(ctx).humans.observe().catch(() => undefined);                         // Task 12 (A12-11); its deltas are Task 16's human-CS subscription
+        });
       } catch (e) {
         holdOff?.();
         statusOff?.();
@@ -570,12 +616,16 @@ export function createClaudeDaemon(d: ClaudeDaemonDeps): ClaudeDaemon {
       if (revert !== null) bindings.revertView = revert;
       const buffered = preAttachDrafts.splice(0);                                              // decision 7-12: flushed in order
       for (const draft of buffered) m.engine.addOps([draft]);
+      (ctx.health as Partial<SeatHealth>).onEngineAttached?.();                                // Task 9: the new engine's NOHOOKS follows this daemon's view
       serverHolder.server?.setReady();                                                         // decision 7-15: held hooks flush now
       armTickers();                                                                            // A5-7: the 1 s ticker loop starts with the sync (once per daemon)
       // The fold-step and human-CS subscriptions are Task 16's.
     },
     async listen(): Promise<'serving' | 'reuse' | 'SEC_REFUSE_IPC_SQUATTER'> {
       const server = new ClaudeServer(ctx, d.key, d.endpoint);
+      registerMcpRequests(server, ctx);                                                        // Task 14: the 'tool' request kind (06 §3.16.3)
+      registerActingRequests(server, ctx);                                                     // Task 15: the 'acting' request kind (R5-13)
+      registerFlowRequests(server, ctx);                                                       // Task 15: 'flow', 'wrap', 'slash_shown' (X-57)
       serverHolder.server = server;
       server.setVersionDrain(() => {                                                           // decision 7-4
         daemon.close('version').catch((e: unknown) => {

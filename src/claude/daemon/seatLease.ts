@@ -11,7 +11,7 @@
 // would leave a window where a loss is missed before the setter runs. It fires once per loss episode: when a
 // seat's own lease stops being valid, and again only after a read saw it valid in between (F2 #54, #102).
 import type { Clock } from '../../ports/clock.js';
-import type { LeasePort } from '../../ports/lease.js';
+import { LEASE_STOP_SYNC_MS, type LeasePort } from '../../ports/lease.js';
 import { C } from '../wire/constants.js';
 
 /** The registry surface SeatLeasePort reads (structural; the real SeatRegistry satisfies it). */
@@ -27,6 +27,7 @@ export interface SeatLeaseSource {
 export class SeatLeasePort implements LeasePort {
   private lastValidUntilMono: number | null = null;  // the newest validity end observed while any lease was valid
   private idle = false;
+  private forcedIdle = false;   // Task 9: forceIdle (the removal stopgap)
   private humanUntilMono: number | null = null;
   private reportedLost = new Set<string>(); // X-40: the seats whose current loss episode was reported; a valid read clears the entry
   private readonly seats: SeatLeaseSource;
@@ -44,6 +45,7 @@ export class SeatLeasePort implements LeasePort {
   }
 
   idleMs(): number {
+    if (this.forcedIdle) return LEASE_STOP_SYNC_MS;
     const now = this.clock.monoMs();
     const valid: number[] = [];
     const list = this.seats.leaseSeats();   // one read per call, shared by the validity and the idle passes
@@ -97,6 +99,12 @@ export class SeatLeasePort implements LeasePort {
     // human lease the FULL seat idles after 45 s — R5-35).
     if (this.lastValidUntilMono === null) this.lastValidUntilMono = this.constructedMono;
     return Math.max(0, now - this.lastValidUntilMono);
+  }
+
+  /** Additive (Task 9, LIF-36 removal stopgap): from now on idleMs() answers at least LEASE_STOP_SYNC_MS — no capture, apply
+   *  or working-tree write — and below LEASE_EXIT_MS, so the removal's own exit is not mistaken for IDLE_NO_SESSION. */
+  forceIdle(): void {
+    this.forcedIdle = true;
   }
 
   /** 60 min from an accepted acting verb (SEC-25 step 7). */

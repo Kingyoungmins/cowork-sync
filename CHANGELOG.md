@@ -1,12 +1,48 @@
 # Changelog
 
-All notable changes to cowork-sync are recorded in this file.
+All notable changes to commonhold (formerly cowork-sync) are recorded in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
 preview versions carry a `-preview` suffix.
 
 ## [Unreleased]
+
+### Changed
+
+- The plugin is renamed from cowork-sync to commonhold: the marketplace and the
+  plugin are `commonhold`, the repository is
+  [Kingyoungmins/commonhold](https://github.com/Kingyoungmins/commonhold), and the
+  command is `/commonhold:cowork`. The old command names `/cowork-sync:cowork`
+  and `/cowork` are still accepted where Claude Code passes them on.
+- **Reinstall needed, in this order.** Claude Code sees commonhold as a new
+  plugin, and `claude plugin uninstall` deletes a plugin's data folder unless
+  `--keep-data` is passed. So: stop sync in each clone with
+  `/cowork-sync:cowork stop`; run `/plugin marketplace add Kingyoungmins/commonhold`
+  and `/plugin install commonhold@commonhold`; turn the old plugin off with
+  `claude plugin disable cowork-sync@cowork-sync`; open one Claude Code session
+  (it copies the settings, see the next item); then remove the old plugin with
+  `claude plugin uninstall cowork-sync@cowork-sync --keep-data`, and start sync
+  again with `/commonhold:cowork start`. Uninstalling the old plugin without
+  `--keep-data` before that first session loses those settings.
+- The plugin data folder moves from `plugins/data/cowork-sync-cowork-sync` to
+  `plugins/data/commonhold-commonhold`. At the start of every Claude Code
+  session, in any folder and whether or not sync runs there, commonhold copies
+  `user.json` and `repos.json` from the old folder when its own folder does not
+  have that file yet. It never overwrites a file and never changes or deletes
+  the old folder. The IPC key and the runtime copy are not copied; they are
+  made anew.
+- `--version` prints `commonhold <entry> <version>`, the MCP server reports the
+  name `commonhold` (its tools keep the `cowork_` names), and messages to Claude
+  start with `[commonhold]`.
+- The `.gitattributes` attribute `commonhold=off` works like `cowork-sync=off`,
+  which stays supported.
+
+### Fixed
+
+- The daemon now notices when you disable the plugin in Claude Code's
+  `enabledPlugins` settings and shuts down. Before, its check looked for the
+  wrong name and never matched.
 
 ## [0.2.0-preview] - 2026-12-04
 

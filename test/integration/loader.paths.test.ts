@@ -42,7 +42,7 @@ async function liveRepo(label: string): Promise<{ r: LoaderRepo; d: FakeDaemon }
 /** Roots to try for a cwd outside every repo: unused drive letters on win32, '/' elsewhere. */
 const PLATFORM_ROOTS: string[] = process.platform === 'win32' ? [...'QRSTUVWXYZ'].reverse().map((l) => `${l}:\\`) : ['/'];
 
-const note = (event: string, code: string): string => JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: `[cowork-sync] ${code}` } });
+const note = (event: string, code: string): string => JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: `[commonhold] ${code}` } });
 
 test('a .git file: WT_NOTE (WT_SUBMODULE under modules/) only on SessionStart, edit-class PreToolUse and SubagentStart when the common gitdir is live', async () => {
   const { r, d } = await liveRepo('loader-paths-wt');

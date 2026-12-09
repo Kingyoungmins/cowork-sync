@@ -8,7 +8,7 @@ const seg = (argv: string[], o: Partial<ShellSegment> = {}): ShellSegment => ({ 
 test('tokenize splits chains, strips cd and env prefixes, honours git -C and normalizes PowerShell aliases', () => {
   assert.deepEqual(tokenize('cd sub && FOO=1 git -C . commit -m x; rm a', 'Bash'), [
     seg(['git', 'commit', '-m', 'x'], { cwd: 'sub', gitC: '.' }),
-    seg(['rm', 'a']),
+    seg(['rm', 'a'], { cwd: 'sub' }),   // fix round 1: a cd applies after ; as in a real shell
   ]);
   assert.deepEqual(tokenize('echo x > a.txt | sort >> b.txt', 'Bash'), [
     seg(['echo', 'x'], { redirects: [{ op: '>', target: 'a.txt' }] }),
@@ -24,10 +24,12 @@ test('tokenize splits chains, strips cd and env prefixes, honours git -C and nor
   // Newline-separated commands split; || and & split; empty segments vanish.
   assert.deepEqual(tokenize('git status\nrm -rf x\n\n', 'Bash'), [seg(['git', 'status']), seg(['rm', '-rf', 'x'])]);
   assert.deepEqual(tokenize('a || b & c;;', 'Bash'), [seg(['a']), seg(['b']), seg(['c'])]);
-  // A cd chain applies to the && chain it starts and ends at the next ; or newline.
+  // Fix round 1: a cd applies to every later command of the line (after ;, && or a newline), as in a real shell; a subshell's cd ends at its ).
   assert.deepEqual(tokenize('cd a && cd b && x && y | z; w', 'Bash'), [
-    seg(['x'], { cwd: 'a/b' }), seg(['y'], { cwd: 'a/b' }), seg(['z'], { cwd: 'a/b' }), seg(['w']),
+    seg(['x'], { cwd: 'a/b' }), seg(['y'], { cwd: 'a/b' }), seg(['z'], { cwd: 'a/b' }), seg(['w'], { cwd: 'a/b' }),
   ]);
+  assert.deepEqual(tokenize('(cd a; x); y\ncd b\nz', 'Bash'), [seg(['x'], { cwd: 'a' }), seg(['y']), seg(['z'], { cwd: 'b' })]);
+  assert.deepEqual(tokenize('pushd a && x; popd; y', 'Bash'), [seg(['x'], { cwd: 'a' }), seg(['y'])]);
   assert.deepEqual(tokenize('cd /abs && x', 'Bash'), [seg(['x'], { cwd: '/abs' })]);
   // Several env prefixes, then the command; an assignment alone is no command.
   assert.deepEqual(tokenize('A=1 B="x y" npm test', 'Bash'), [seg(['npm', 'test'])]);
@@ -43,7 +45,8 @@ test('tokenize splits chains, strips cd and env prefixes, honours git -C and nor
   assert.deepEqual(tokenize('set-content a x; RI b; del c; gc d | out-file e', 'PowerShell'), [
     seg(['Set-Content', 'a', 'x']), seg(['Remove-Item', 'b']), seg(['Remove-Item', 'c']), seg(['Get-Content', 'd']), seg(['Out-File', 'e']),
   ]);
-  assert.deepEqual(tokenize('cd sub; rm a', 'PowerShell'), [seg(['Remove-Item', 'a'])], 'cd ends at ; in PowerShell too');
+  assert.deepEqual(tokenize('cd sub; rm a', 'PowerShell'), [seg(['Remove-Item', 'a'], { cwd: 'sub' })], 'PowerShell 5.1 has no &&: Set-Location x; … carries the cwd');
+  assert.deepEqual(tokenize('sl sub; Set-Location -Path b; rm a', 'PowerShell'), [seg(['Remove-Item', 'a'], { cwd: 'sub/b' })]);
   assert.deepEqual(tokenize('cd sub && rm a', 'PowerShell'), [seg(['Remove-Item', 'a'], { cwd: 'sub' })]);
   assert.deepEqual(tokenize('Get-Content a > b.txt', 'PowerShell'), [seg(['Get-Content', 'a'], { redirects: [{ op: '>', target: 'b.txt' }] })]);
   // Comments.
@@ -98,7 +101,8 @@ test('tokenize skips here-document bodies and reads a PowerShell here-string as 
     'unterminated: PowerShell refuses to parse it, so nothing after it runs');
 });
 
-test('classify and writesFiles are declared for Task 10', () => {
-  assert.throws(() => classify([], { gitdir: '/r/.git', root: '/r', dataDir: '/d', platform: 'linux' }), /Plan 5 Task 10/);
-  assert.throws(() => writesFiles([]), /Plan 5 Task 10/);
+// Task 10 landed classify and writesFiles (test/unit/shellTokens.classify.test.ts); the Phase 1 "declared, throws" cell became this one.
+test('classify and writesFiles answer an empty command with no hit and no write', () => {
+  assert.deepEqual(classify([], { gitdir: '/r/.git', root: '/r', dataDir: '/d', platform: 'linux' }), []);
+  assert.equal(writesFiles([]), false);
 });

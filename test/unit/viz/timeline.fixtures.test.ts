@@ -339,8 +339,10 @@ test('T-VIZ-start (relaxed): the first pose_relaxed of an actor comes 64 heights
 
 test('the op → scene mapping table: every Plan 2 folded type has its rows; a type outside PLAN2_FOLDED_TYPES has none and its ops count in unknown', () => {
   // hold is in PLAN2_FOLDED_TYPES since Plan 3 Task 3, but its rows are follow-up 3-V's (X-90, X-91; F-P3-5): until then an
-  // effective hold op draws nothing and counts in unknown, like the forged claim below.
-  const rowless: ReadonlySet<OpType> = new Set<OpType>(['hold']);
+  // effective hold op draws nothing and counts in unknown, like the forged claim below. claim and release are in
+  // PLAN2_FOLDED_TYPES since Plan 4 Task 8 (4890f7d4); their rows (claim_take, claim_move, claim_release, 12 §3.4) are
+  // Plan 4's follow-up 4-V after 8a Task 20 (R4-68, X-91, X-92), not on main yet, so they are rowless the same way.
+  const rowless: ReadonlySet<OpType> = new Set<OpType>(['hold', 'claim', 'release']);
   assert.deepEqual(new Set(OP_SCENE_ROWS.keys()), new Set([...PLAN2_FOLDED_TYPES].filter((t) => !rowless.has(t))));
   const noRow: OpType[] = ['claim', 'release', 'request', 'request_status', 'answer', 'note', 'presume_absent', 'hold'];
   for (const t of noRow) assert.equal(OP_SCENE_ROWS.has(t), false, t);

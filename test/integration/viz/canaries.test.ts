@@ -62,7 +62,7 @@ before(async () => {
   // The git room.
   let restore = (): void => {};
   const clock = new VirtualClock();
-  const dataDir = join(claude, 'plugins', 'data', 'cowork-sync');
+  const dataDir = join(claude, 'plugins', 'data', 'commonhold');
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   dataDirs.push(dataDir);
   const v = await startTestViewer({ repos: [p1.dir], dataDir }, { clock, env, fs: spyFs(fsCalls) });

@@ -325,6 +325,6 @@ test('every Plan 2 name of Tasks 17–20 the Plan 3 contract cites exists with i
   assert.equal(typeof Engine.create, 'function');
   assert.equal(typeof Engine.prototype.resumeAfterNonretryable, 'function', 'R-28, R3-39');
   assert.equal(exitOracles().length, 6, 'exitOracles() without holds is Plan 2\'s six');
-  assert.deepEqual(Object.keys(PROFILES).sort(), ['claims', 'edits', 'faults', 'holds']);   // Plan 4 Task 17 added claims
+  assert.deepEqual(Object.keys(PROFILES).sort(), ['claims', 'edits', 'faults', 'holds', 'seats']);   // Plan 4 Task 17 added claims, Plan 5 Task 17 seats
   assert.deepEqual([computeStatus.length, runDaemon.length, makeEngines.length], [1, 3, 2]);
 });

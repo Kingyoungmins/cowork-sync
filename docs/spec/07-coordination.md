@@ -747,8 +747,8 @@ The note was already secret-scanned before filing (SEC-, INV-SECRET). There is n
 - ko: `[cowork-sync] 편집이 적용되지 않았습니다: 이 Claude Code 버전({v})이 cowork-sync 에 필요한 2.1.270 보다 오래되어, Claude Code 를 업데이트할 때까지 이 세션의 라이브 저장소 편집이 멈춥니다.`
 
 **T-HOOK_LOAD_FAIL** (`HOOK_LOAD_FAIL`, 06-claude §3.14.4; embedded in `dist/hook.js`, language by the loader precedence of glossary §17, then `L_c`)
-- en: `[cowork-sync] This edit was not made: cowork-sync's hook code ({v}) failed to load on this PC, so edits in this live repo are paused. This user can run /cowork doctor, or /cowork pause to continue without coordination.`
-- ko: `[cowork-sync] 편집이 적용되지 않았습니다: 이 PC에서 cowork-sync 훅 코드({v})를 불러오지 못해 이 라이브 저장소의 편집이 멈췄습니다. 이 사용자는 /cowork doctor 를 실행하거나, /cowork pause 로 조율 없이 계속할 수 있습니다.`
+- en: `[commonhold] This edit was not made: commonhold's hook code ({v}) failed to load on this PC, so edits in this live repo are paused. This user can run /cowork doctor, or /cowork pause to continue without coordination.`
+- ko: `[commonhold] 편집이 적용되지 않았습니다: 이 PC에서 commonhold 훅 코드({v})를 불러오지 못해 이 라이브 저장소의 편집이 멈췄습니다. 이 사용자는 /cowork doctor 를 실행하거나, /cowork pause 로 조율 없이 계속할 수 있습니다.`
 
 **T-NOTSHARED**
 - en: `cowork-sync: {path} is not shared live ({SCOPEREASON}); changes to it stay on this PC and move only with ordinary git commits.`
@@ -1007,8 +1007,8 @@ The note was already secret-scanned before filing (SEC-, INV-SECRET). There is n
 - ko: `여기 나온 공유된 변경은 사용자가 /cowork revert <id> 로 되돌릴 수 있으며, 팀원이 나중에 바꾼 줄은 그대로 남습니다.`
 
 **T-SINCE** (`SINCE_POINTER`; rev 2.5, F04: one line in the first human-origin UserPromptSubmit digest delta after a return of this PC's human, after `T-WAKE_RECAP`, never in a wake turn (§3.17); `{from}` = the return mark's board height; `{s}`, `{c}`, `{k}` = saves, shared change-set groups and teammates in the range, excluding this peer's own `origin=wake` items when `T-WAKE_RECAP` is in the same digest; `{touch}` = up to 2 `T-SINCE.touch`, added in order only while the line stays ≤ 300, §3.16.1 composition; no `MR_` mirror, §3.16 "Human mirror")
-- en: `cowork-sync: since this user's last activity on this PC (#{from}): {s} saves and {c} shared change-sets by {k} teammates{touch}. The user can see the summary with /cowork since.`
-- ko: `cowork-sync: 이 PC에서 사용자가 마지막으로 활동한 뒤(#{from}) 저장 {s}회, 팀원 {k}명이 공유한 변경 {c}건{touch}. 사용자는 /cowork since 로 요약을 볼 수 있습니다.`
+- en: `commonhold: since this user's last activity on this PC (#{from}): {s} saves and {c} shared change-sets by {k} teammates{touch}. The user can see the summary with /cowork since.`
+- ko: `commonhold: 이 PC에서 사용자가 마지막으로 활동한 뒤(#{from}) 저장 {s}회, 팀원 {k}명이 공유한 변경 {c}건{touch}. 사용자는 /cowork since 로 요약을 볼 수 있습니다.`
 
 **T-SINCE.touch** (rev 2.5, F04; a path this peer recently changed, claimed or held that a teammate changed in the range; `{name}` = that teammate's display name, with no "session", because a human change-set has none)
 - en: `; {path} (recently changed here) was changed by teammate {name}`
@@ -1083,12 +1083,12 @@ The note was already secret-scanned before filing (SEC-, INV-SECRET). There is n
 - ko: `cowork-sync 가 지금 공유 저장소에 연결할 수 없습니다({CAUSE}). 이 편집의 잡기는 아직 확인되지 않았고, 변경은 공유될 때 검사됩니다.`
 
 **G4**
-- en: `cowork-sync is not running on this PC, so edits in this live repo are paused. It restarts automatically; if not, the user can run /cowork doctor or /cowork pause.`
-- ko: `이 PC에서 cowork-sync 가 실행 중이 아니어서 이 라이브 저장소의 편집이 멈췄습니다. 자동으로 다시 시작되며, 그렇지 않으면 사용자가 /cowork doctor 나 /cowork pause 를 실행할 수 있습니다.`
+- en: `commonhold is not running on this PC, so edits in this live repo are paused. It restarts automatically; if not, the user can run /cowork doctor or /cowork pause.`
+- ko: `이 PC에서 commonhold 가 실행 중이 아니어서 이 라이브 저장소의 편집이 멈췄습니다. 자동으로 다시 시작되며, 그렇지 않으면 사용자가 /cowork doctor 나 /cowork pause 를 실행할 수 있습니다.`
 
 **PAUSED**
-- en: `cowork-sync is paused for this repo by the user; edits are not coordinated.`
-- ko: `이 저장소의 cowork-sync 는 사용자가 일시 중지했습니다. 편집은 조율되지 않습니다.`
+- en: `commonhold is paused for this repo by the user; edits are not coordinated.`
+- ko: `이 저장소의 commonhold 는 사용자가 일시 중지했습니다. 편집은 조율되지 않습니다.`
 
 **T-HOOK_ONLY**
 - en: `cowork-sync: live notices for this session are off ({DELIVCAUSE}); notices arrive at its next action. /mcp can reconnect the cowork server.`

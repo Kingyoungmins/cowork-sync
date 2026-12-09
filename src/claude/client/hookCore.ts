@@ -7,7 +7,7 @@ import { join, posix, win32 } from 'node:path';
 import { Deadline, openSession, request } from './ipcClient.js';
 import { encodeOutput, type HookOutput } from './output.js';
 import { staticPolicyCheck } from './policy.js';
-import { copyRuntime, headBranch, realSpawner, spawnDaemon, type DaemonSpawner } from './spawn.js';
+import { copyRuntime, headBranch, migrateDataDir, realSpawner, spawnDaemon, type DaemonSpawner } from './spawn.js';
 import { agentDefRoots, worktreeDenied } from './worktree.js';
 import { claudeTemplateOf, loaderLang } from '../text/claudeText.js';
 import { C } from '../wire/constants.js';
@@ -108,6 +108,8 @@ function targetOf(input: HookInput, platform: NodeJS.Platform, probe: RootProbe)
 
 /** Steps 1–6 with injected io and ports (the SIM fake seat calls this in process, R5-16). */
 export async function runCore(event: HookEvent, input: HookInput, repo: LiveRepo, evidence: EvidenceRecord | null, env: CoreEnv, io: CoreIo, deps: CoreDeps): Promise<CoreOutcome> {
+  // The rename's one-time data directory migration, before user.json is read (it never throws).
+  if (event === 'SessionStart' && repo.dataDir !== '') await migrateDataDir(repo.dataDir, deps.fs);
   const userText = repo.dataDir === '' ? null : await deps.fs.readFile(join(repo.dataDir, 'user.json')).then((b) => b.toString('utf8'), () => null);
   const prefs = readUserJson(userText);
   const lang: ClaudeLang = loaderLang(prefs.language, env.osLocale);

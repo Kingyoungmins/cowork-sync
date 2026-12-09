@@ -179,7 +179,7 @@ test('dist/daemon.js --version prints the version', () => {
     assert.equal(b.status, 0, b.stderr);
     const v = spawnSync(process.execPath, [join(out, 'daemon.js'), '--version'], { encoding: 'utf8' });
     assert.equal(v.status, 0, v.stderr);
-    assert.equal(v.stdout, `cowork-sync daemon ${PLUGIN_VERSION}\n`);
+    assert.equal(v.stdout, `commonhold daemon ${PLUGIN_VERSION}\n`);
     // A usage error exits 2 with the usage on stderr; no arguments at all is a no-op (Plan 1's bundle check).
     const bad = spawnSync(process.execPath, [join(out, 'daemon.js'), 'run', '--repo'], { encoding: 'utf8' });
     assert.equal(bad.status, 2);
@@ -869,8 +869,8 @@ test('final review FC minor: every start refusal prints a next step of its own (
     ['START_REMOTE', { reason: 'genesis_push_failed' }, /push/],
     ['START_BRANCH_NOT_ON_REMOTE', { remote: 'origin', branch: 'main' }, /git push -u origin main/],
     ['GENESIS_BOARD_MISSING', { branch: 'main' }, /recover --repo <their clone> --branch main/],
-    ['START_VERSION', {}, /update cowork-sync/],
-    ['START_STATE_NEWER', { meta_v: 2, own_v: 1 }, /update cowork-sync/],
+    ['START_VERSION', {}, /update commonhold/],
+    ['START_STATE_NEWER', { meta_v: 2, own_v: 1 }, /update commonhold/],
     ['START_REPO_IDENTITY', {}, /different repository/],
     ['START_REFUSED_CUSTOM_REFS', {}, /allow pushes to refs\/cowork\/\* on the host/],
     ['START_REFUSED_NO_LEASE', {}, /force-with-lease/],

@@ -52,7 +52,7 @@ test('HOOK_REGISTRATIONS is glossary §13 with the §25 F5 all-verb UserPromptEx
   assert.deepEqual(HOOK_REGISTRATIONS, [
     { event: 'SessionStart', matcher: 'startup|resume|clear|compact|fork', timeout: 10 },
     { event: 'UserPromptSubmit', matcher: NONE, timeout: 10 },
-    { event: 'UserPromptExpansion', matcher: 'cowork|cowork-sync:cowork', timeout: 10 },
+    { event: 'UserPromptExpansion', matcher: 'cowork|commonhold:cowork|cowork-sync:cowork', timeout: 10 },
     { event: 'PreToolUse', matcher: '^(Edit|Write|MultiEdit|NotebookEdit)$', timeout: 10 },
     { event: 'PreToolUse', matcher: '^(Bash|PowerShell|Monitor)$', timeout: 10 },
     { event: 'PreToolUse', matcher: '^(Agent|EnterWorktree)$', timeout: 10 },

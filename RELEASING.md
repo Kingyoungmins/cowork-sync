@@ -1,4 +1,4 @@
-# Releasing cowork-sync
+# Releasing commonhold
 
 This file is for the maintainer. It lists the exact steps that publish a release as a Claude Code plugin.
 
@@ -6,14 +6,14 @@ This file is for the maintainer. It lists the exact steps that publish a release
 
 - `plugin/` is the plugin root. On `main` it holds only the hand-written files:
   - `plugin/.claude-plugin/plugin.json`: the manifest (name, version, author, licence, links).
-  - `plugin/commands/cowork.md`: the `/cowork-sync:cowork` slash command. It runs
+  - `plugin/commands/cowork.md`: the `/commonhold:cowork` slash command. It runs
     `node "${CLAUDE_PLUGIN_ROOT}/dist/cli.js" $ARGUMENTS` before the prompt reaches Claude, and it pre-approves only that call.
   - `plugin/package.json`: `{"type": "module"}`, so node reads the bundles as ES modules. It declares no dependency, and
     `plugin/` must never hold a lockfile. Claude Code installs a plugin's dependencies only when both a `package.json` and a
     lockfile are present, so it never runs an install for this plugin.
 - `.claude-plugin/marketplace.json` at the repository root is the catalog. Its one entry installs the `plugin/` folder of the
   release tag:
-  `{"source": "git-subdir", "url": "https://github.com/Kingyoungmins/cowork-sync.git", "path": "plugin", "ref": "v<version>"}`.
+  `{"source": "git-subdir", "url": "https://github.com/Kingyoungmins/commonhold.git", "path": "plugin", "ref": "v<version>"}`.
 - Claude Code never runs a build. So the built bundles (`plugin/dist/*.js`) and copies of `LICENSE.md` and `README.md` are
   committed only in the release commit, which the tag points at. On `main` they are ignored (`.gitignore`).
 - `plugin.json`'s `version` decides when users get an update. Users stay on the cached copy until that string changes.
@@ -38,7 +38,7 @@ repository root.
    git switch -c release/v0.1.0-preview
    npm run build:plugin
    git add -f plugin/dist plugin/LICENSE.md plugin/README.md
-   git commit -m "release: cowork-sync v0.1.0-preview plugin build"
+   git commit -m "release: commonhold v0.1.0-preview plugin build"
    ```
 
    `npm run build:plugin` (`tools/release/stage-plugin.mjs`) checks that `plugin.json` and `package.json` carry the same version
@@ -53,13 +53,13 @@ repository root.
    ```
 
    Then try it in a test clone, with a remote you can push to. Start Claude Code there with
-   `claude --plugin-dir <this repository>/plugin`, and run `/cowork-sync:cowork help`, `/cowork-sync:cowork start`,
-   `/cowork-sync:cowork status` and `/cowork-sync:cowork stop`.
+   `claude --plugin-dir <this repository>/plugin`, and run `/commonhold:cowork help`, `/commonhold:cowork start`,
+   `/commonhold:cowork status` and `/commonhold:cowork stop`.
 
 4. Tag the release commit and push the tag. The tag is the `ref` in the catalog:
 
    ```sh
-   git tag -a v0.1.0-preview -m "cowork-sync v0.1.0-preview"
+   git tag -a v0.1.0-preview -m "commonhold v0.1.0-preview"
    git push origin v0.1.0-preview
    git push origin release/v0.1.0-preview
    ```
@@ -83,10 +83,10 @@ repository root.
 6. Check the install from a Claude Code session that has never had the plugin:
 
    ```text
-   /plugin marketplace add Kingyoungmins/cowork-sync
-   /plugin install cowork-sync@cowork-sync
+   /plugin marketplace add Kingyoungmins/commonhold
+   /plugin install commonhold@commonhold
    /reload-plugins
-   /cowork-sync:cowork help
+   /commonhold:cowork help
    ```
 
 ## Later releases
@@ -100,5 +100,5 @@ repository root.
 2. Set the catalog entry's `ref` to the new tag (`.claude-plugin/marketplace.json`). Update or drop the `sha` if one is set.
 3. Repeat steps 1 to 6 above with the new version.
 
-Users who have not turned on auto-update get the new version with `/plugin marketplace update cowork-sync`, followed by
-`claude plugin update cowork-sync@cowork-sync`.
+Users who have not turned on auto-update get the new version with `/plugin marketplace update commonhold`, followed by
+`claude plugin update commonhold@commonhold`.

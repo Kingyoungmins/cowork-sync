@@ -29,7 +29,9 @@
    "ops": [
     {
      "type": "release",
-     "claim_id": "abcdefghijklmnop"
+     "claim_ids": [
+      "abcdefghijklmnop"
+     ]
     }
    ]
   }

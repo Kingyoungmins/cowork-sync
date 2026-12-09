@@ -21,8 +21,8 @@ const OTHER = 'S-1-5-21-1111111111-2222222222-3333333333-1002';
 const CAPABILITY = 'S-1-15-3-65536-599108337-2355189375-1353122160-3480128286-3345335107-485756383-4087318168-230526575';
 const HANGUL = '\u{D64D}\u{AE38}\u{B3D9}';
 /** Plan 5 Task 1 (R5-56, ruling P5-PF-4): the derived directory is named by the plugin id of a plugin cache folder. */
-const PLUGIN_ROOT = '/home/me/.claude/plugins/cache/test-market/cowork-sync/0.6.0';
-const PLUGIN_ID = 'cowork-sync-test-market';
+const PLUGIN_ROOT = '/home/me/.claude/plugins/cache/test-market/commonhold/0.6.0';
+const PLUGIN_ID = 'commonhold-test-market';
 
 test('parseSddl and sddlUserOnly', () => {
   // The user SID, SY and BA (aliases mapped to SIDs; flags P/AI and inherited ACEs read).
@@ -176,7 +176,7 @@ function tableFs(table: Map<string, Partial<FsLstat> | 'throw'>, made: string[] 
 }
 
 test('verifyDataDir (win32): a data directory owned by the user that fails only on inherited ACEs gets one more protectDir and a re-check before it is refused; nothing is created inside a new one before protectDir returns', async () => {
-  const dir = 'C:\\Users\\me\\.claude\\plugins\\data\\cowork-sync';
+  const dir = 'C:\\Users\\me\\.claude\\plugins\\data\\commonhold';
   const WD_READ = '(A;OICIID;0x1200a9;;;WD)';
   const inheritedWide = (owner: string): string => `O:${owner}G:${U}D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;${U})${WD_READ}`;
   const PROTECTED = `O:${U}G:${U}D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${U})`;
@@ -241,7 +241,7 @@ test('verifyDataDir (win32): a data directory owned by the user that fails only 
   assert.deepEqual(await run({ exists: true, results: [true], sddl: PROTECTED }), { v: { ok: true }, events: ['acl'] });
 });
 
-const WIN_DIR = 'C:\\Users\\me\\.claude\\plugins\\data\\cowork-sync';
+const WIN_DIR = 'C:\\Users\\me\\.claude\\plugins\\data\\commonhold';
 const DIR_STAT: FsLstat = { size: 0, mtimeNs: 0n, ino: 7n, dev: 3n, mode: 0o40000, isFile: false, isDirectory: true, isSymbolicLink: false };
 /** Owned by the user, failing only on an inherited Everyone read ACE: repairable. */
 const INHERITED_WIDE = `O:${U}G:${U}D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;${U})(A;OICIID;0x1200a9;;;WD)`;
@@ -382,7 +382,7 @@ test('verifyDataDir (win32): a directory is repaired only when it is empty or ho
 });
 
 test('verifyDataDir: POSIX owner and mode, Windows junctions and SDDL, and every probe failure fail closed', async () => {
-  const dir = '/home/me/.claude/plugins/data/cowork-sync';
+  const dir = '/home/me/.claude/plugins/data/commonhold';
   const isDir = { isDirectory: true };
   const posixProbe = (st: Awaited<ReturnType<OwnerProbe['posix']>>, euid: number | null = 501): OwnerProbe => ({
     posix: async () => st, euid: () => euid, windows: async () => null,

@@ -3,9 +3,18 @@
 // writes, the seed and prefix syntax, and the quoting of a rerun command.
 import type { MutantId } from '../../src/engine/deps.js';
 
-export type Profile = 'edits' | 'faults' | 'holds' | 'claims';
-/** Plan 3 Task 16 adds `holds` (R3-47, R3-51); Plan 4 Task 17 adds `claims` (R4-59). */
+export type Profile = 'edits' | 'faults' | 'holds' | 'claims' | 'seats';
+/**
+ * The merged profiles: every one has its CI groups (test/unit/ci-config.test.ts: one group per merged profile). Plan 3 Task 16 adds
+ * `holds` (R3-47, R3-51); Plan 4 Task 17 adds `claims` (R4-59).
+ */
 export const PROFILES_ALL: readonly Profile[] = Object.freeze(['edits', 'faults', 'holds', 'claims']);
+/**
+ * Every profile run-seeds and run-shard accept. Ruling (Plan 5 Task 17): `seats` (R5-16) runs from the command line now and joins
+ * PROFILES_ALL when Task 18 lands its CI groups (A17-4: the shard size is resized from the first green run), so the CI rule above
+ * keeps holding in between.
+ */
+export const PROFILES_RUNNABLE: readonly Profile[] = Object.freeze([...PROFILES_ALL, 'seats']);
 
 /** R-29's switches plus Plan 3's (R3-50) and Plan 5's nine (Task 1B, X-114) (src/engine/deps.ts MutantId); the check below fails to compile when the two lists differ. */
 export const MUTANT_IDS = Object.freeze(['M05', 'M06', 'M07', 'M12', 'M17', 'M18', 'M19', 'M20', 'M25', 'M28', 'M33', 'M38', 'M39', 'M21', 'M22', 'M46_1', 'M46_2', 'M46_3', 'M46_4', 'M44', 'M40', 'M41', 'M08', 'M26', 'M27', 'M37', 'M45', 'M47'] as const) satisfies readonly MutantId[];
@@ -29,7 +38,7 @@ export interface SeedLine {
 
 export function isSeedLine(x: unknown): x is SeedLine {
   const o = x as Partial<SeedLine> | null;
-  return typeof o === 'object' && o !== null && typeof o.seed === 'string' && (PROFILES_ALL as readonly unknown[]).includes(o.profile)
+  return typeof o === 'object' && o !== null && typeof o.seed === 'string' && (PROFILES_RUNNABLE as readonly unknown[]).includes(o.profile)
     && typeof o.ok === 'boolean' && typeof o.ms === 'number';
 }
 

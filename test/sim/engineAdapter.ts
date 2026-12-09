@@ -40,7 +40,7 @@ import { testRegionDeps } from '../helpers/regionDeps.js';
 import { guardBrand, readGuard } from '../helpers/regionAsserts.js';
 import { boardLagOutbox, forceEditCheckFailPort, labelNoiseOutbox, type EngineClaimsOptions } from './claimsWrappers.js';
 import { creationDue } from '../../src/holds/mirror.js';
-import { plan3Ports, openGate } from '../../src/holds/ports.js';
+import { plan3Ports } from '../../src/holds/ports.js';
 import { guardName, isTerminal } from '../../src/holds/record.js';
 import { DaemonLock, Engine, type EngineInspection } from '../../src/engine/loop.js';
 import type { RecoverResult } from '../../src/engine/recover.js';
@@ -53,6 +53,7 @@ import { fileLog, type Log, type LogLevel, type LogParam } from '../../src/ports
 import { randomInt, seededRandom, type Random } from '../../src/ports/random.js';
 import type { Trace } from '../../src/ports/trace.js';
 import { PLUGIN_VERSION } from '../../src/version.js';
+import { ClaudePeer } from './claudePeer.js';
 import { FaultFs } from './faultfs.js';
 import { recordGitCalls } from './gitCalls.js';
 import { rejectsPending, remotePartitioned, type EngineFactory, type SimContext, type SimEngine } from './harness.js';
@@ -71,6 +72,12 @@ export interface RealEngineOptions {
    * (forceEditCheckFail, labelNoise, boardLag) are bound. Never set outside the claims profile.
    */
   claims?: EngineClaimsOptions;
+  /**
+   * Plan 5 Task 17 (A17-1): only with this option each peer gets an in-process ClaudeDaemon (test/sim/claudePeer.ts: setupLiveRepo, its
+   * engineDeps — SeatLeasePort, hookAttribution, DeferSet — bound into EngineDeps, attach after every successful start, listen, the
+   * A17-2 human lease). Without it every peer keeps alwaysLeased, humanOnlyAttribution and noClaude (edits, faults, holds, claims).
+   */
+  claude?: { profile: 'seats' };
 }
 
 /** HLD-60: a revert record's HOLD_REVERT_HELD event is due at +10 min (escalation.ts REVERT_EVENT_AFTER_MS). */
@@ -181,6 +188,8 @@ class RealSimEngine implements RecoverableSimEngine {
   private readonly claimsOpts: EngineClaimsOptions | null;
   /** Plan 4 Task 17: the peer's plain edit-check port (kept so forceEditCheckFail wraps the same one at every boot). */
   private plainEditCheck: EngineDeps['editCheck'] | null = null;
+  /** Plan 5 Task 17 (A17-1): the peer's in-process ClaudeDaemon in the `seats` profile (null outside it). */
+  readonly claude: ClaudePeer | null;
 
   constructor(ctx: SimContext, peer: PeerClone, opts: RealEngineOptions) {
     // Plan 4 Task 5: the regions deps are filled asynchronously at the first boot (bootRegion, inline workers).
@@ -212,6 +221,8 @@ class RealSimEngine implements RecoverableSimEngine {
       // Plan 4 Task 5: set for real at the first boot (boot fills it per core; the constructor cannot await).
       regions: { } as unknown as EngineDeps['regions'],
     };
+    this.claude = opts.claude === undefined ? null : new ClaudePeer(ctx, peer, fs, trace, clock);
+    if (this.claude !== null) Object.assign(this.deps, this.claude.engineDeps());
   }
 
   /** The live Engine (realEngineOf): null before the first step, after a refused start and between a KilledAt and the restart. */
@@ -256,7 +267,10 @@ class RealSimEngine implements RecoverableSimEngine {
   async step(ctx: SimContext): Promise<void> {
     await this.run(ctx, async (at) => {
       if (this.engine === null) await this.boot(ctx, at);
-      else await this.engine.iterate();
+      else {
+        await this.claude?.sync();   // Plan 5 Task 17: the daemon's due timers run at the start of the peer's step
+        await this.engine.iterate();
+      }
     });
   }
 
@@ -342,10 +356,11 @@ class RealSimEngine implements RecoverableSimEngine {
         this.plainEditCheck ??= this.deps.editCheck;
         this.deps.editCheck = forceEditCheckFailPort(this.plainEditCheck);
       }
-      // 05 P5 (test/integration/sim.holds.p5.test.ts, HLD-06): B1 bound to openGate in every run — the gate is the
-      // one sanctioned claim input and here it is the claim-free one, so the off/on/racing worlds differ only by
-      // the claim ops on the board, never by the hold machinery's behaviour.
-      if (this.claimsOpts.claimGateOpen) this.deps.gate = openGate;
+      // 05 P5 (test/integration/sim.holds.p5.test.ts, HLD-06): B1 bound to Plan 3's open gate in every run — the gate
+      // is the one sanctioned claim input and here it is the claim-free one, so the off/on/racing worlds differ only by
+      // the claim ops on the board, never by the hold machinery's behaviour. The binding comes through plan3Ports(), the
+      // one Plan 3 binder (R3-03; test/unit/ports.test.ts).
+      if (this.claimsOpts.claimGateOpen) this.deps.gate = plan3Ports().gate;
     }
     const engine = await Engine.create({ ...this.deps, regions });   // Plan 4 Task 5
     ctx.trace.names.set(engine.peerId, this.peer.name);
@@ -365,6 +380,7 @@ class RealSimEngine implements RecoverableSimEngine {
     if (r.ok) {
       this.graceLeft = 0;
       ctx.opLog.push({ step: at, peer: this.peer.name, kind: 'start', detail: `${r.mode} ${this.lock.holder.instance}` });
+      await this.claude?.afterStart(engine);   // Plan 5 Task 17 (A17-1): run.ts's attach after every successful start
       return;
     }
     // The daemon exits with its refusal (lock released); a retried one is run again at the peer's next step.
@@ -394,6 +410,7 @@ class RealSimEngine implements RecoverableSimEngine {
   private async die(ctx: SimContext, at: number, point: string): Promise<void> {
     const instance = this.lock?.holder.instance ?? '-';
     this.drop();
+    await this.claude?.die();   // Plan 5 Task 17: the daemon shares the killed process
     const r = crashRandom(ctx);
     const keepLock = randomInt(r, KEEP_LOCK_ONE_IN) === 0;
     const dropLog = randomInt(r, DROP_LOG_ONE_IN) === 0;
@@ -457,6 +474,11 @@ export function faultFsOf(sim: SimEngine): FaultFs {
 /** RealSimEngine.killable of a realEngine peer: one call on its running Engine that a KilledAt ends like a step (Plan 3 Task 16). */
 export function killableCall<T>(sim: SimEngine, ctx: SimContext, fn: (engine: Engine) => Promise<T>): Promise<{ value: T } | { killed: true } | null> {
   return real(sim, 'killableCall').killable(ctx, fn);
+}
+
+/** Plan 5 Task 17: the ClaudePeer of a realEngine peer built with RealEngineOptions.claude (null without the option). */
+export function claudePeerOf(sim: SimEngine): ClaudePeer | null {
+  return real(sim, 'claudePeerOf').claude;
 }
 
 /** EngineDeps.platform of a realEngine peer (RealEngineOptions.platform, else PeerOptions.platform, else process.platform). */

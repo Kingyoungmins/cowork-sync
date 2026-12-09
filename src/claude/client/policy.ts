@@ -46,7 +46,8 @@ export async function enabledPluginIds(layers: readonly SettingsFile[], fs: Fs):
   return [...out];
 }
 
-const isCoworkSync = (id: string): boolean => id.startsWith('cowork-sync@');
+/** This plugin's enabledPlugins key in any marketplace (the rename: commonhold@…; the pre-rename cowork-sync@… is another plugin now). */
+const isThisPlugin = (id: string): boolean => id.startsWith('commonhold@');
 
 /** The managed-settings.json of a platform (09 §3.14 item 2); its managed-settings.d/ is beside it. */
 function managedFile(platform: NodeJS.Platform): string {
@@ -55,7 +56,7 @@ function managedFile(platform: NodeJS.Platform): string {
 }
 
 /** The settings the static read reports, in report order within a file (SEC-28, SEC-29; strictKnownMarketplaces is the strict marketplace key;
- *  enabledPlugins only for an entry disabling cowork-sync; statusLine only in managed settings). */
+ *  enabledPlugins only for an entry disabling commonhold; statusLine only in managed settings). */
 const REPORTED = ['disableAllHooks', 'allowManagedHooksOnly', 'deniedMcpServers', 'allowManagedMcpServersOnly', 'crossSessionInbound', 'strictKnownMarketplaces',
   'enabledPlugins', 'statusLine'] as const;
 
@@ -69,7 +70,7 @@ function hitsOf(o: Record<string, unknown>, file: string, scope: PolicyHit['scop
     const v = o[setting];
     if (setting === 'statusLine' && scope !== 'managed') continue;
     if (setting === 'enabledPlugins') {
-      if (isRecord(v)) for (const [id, on] of Object.entries(v)) if (isCoworkSync(id) && on === false) out.push({ setting, file, scope, value: 'false' });
+      if (isRecord(v)) for (const [id, on] of Object.entries(v)) if (isThisPlugin(id) && on === false) out.push({ setting, file, scope, value: 'false' });
       continue;
     }
     out.push({ setting, file, scope, value: valueText(v) });
@@ -80,7 +81,7 @@ function hitsOf(o: Record<string, unknown>, file: string, scope: PolicyHit['scop
 /** Reads only the documented managed-settings files (C:\Program Files\ClaudeCode\managed-settings.json, /Library/Application
  *  Support/ClaudeCode/managed-settings.json, /etc/claude-code/managed-settings.json — the platform's — and the *.json files of its managed-settings.d/,
  *  by name) and the user, project and local settings; reports disableAllHooks, allowManagedHooksOnly, deniedMcpServers, allowManagedMcpServersOnly,
- *  crossSessionInbound, strict marketplace keys, enabledPlugins entries disabling cowork-sync and a managed statusLine, each by setting name and file.
+ *  crossSessionInbound, strict marketplace keys, enabledPlugins entries disabling commonhold and a managed statusLine, each by setting name and file.
  *  `env` locates the user layer (CLAUDE_CONFIG_DIR, P5-T4-3). */
 export async function staticPolicyCheck(repoRoot: string, d: { fs: Fs; platform: NodeJS.Platform; home: string; env: Env }): Promise<PolicyHit[]> {
   const P: PathModule = d.platform === 'win32' ? nodePath.win32 : nodePath.posix;
@@ -99,12 +100,12 @@ export async function staticPolicyCheck(repoRoot: string, d: { fs: Fs; platform:
   return out;
 }
 
-/** 06 §3.2 "Install scope": cowork-sync enabled in user settings → 'ok'; enabled only in project or local settings → 'REFUSE_PROJECT_SCOPE'. The user
+/** 06 §3.2 "Install scope": commonhold enabled in user settings → 'ok'; enabled only in project or local settings → 'REFUSE_PROJECT_SCOPE'. The user
  *  settings are the Claude config directory's (`env`, `platform`: CLAUDE_CONFIG_DIR, P5-T4-3). */
 export async function checkInstallScope(repoRoot: string, d: { fs: Fs; home: string; env: Env; platform: NodeJS.Platform }): Promise<'ok' | 'REFUSE_PROJECT_SCOPE'> {
   const [user, ...project] = settingsLayers(repoRoot, d.home, d.env, d.platform);
-  if ((await enabledPluginIds([user as SettingsFile], d.fs)).some(isCoworkSync)) return 'ok';
-  return (await enabledPluginIds(project, d.fs)).some(isCoworkSync) ? 'REFUSE_PROJECT_SCOPE' : 'ok';
+  if ((await enabledPluginIds([user as SettingsFile], d.fs)).some(isThisPlugin)) return 'ok';
+  return (await enabledPluginIds(project, d.fs)).some(isThisPlugin) ? 'REFUSE_PROJECT_SCOPE' : 'ok';
 }
 
 /** x.y.z as three numbers (a prerelease suffix ignored); null otherwise. */

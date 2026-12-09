@@ -16,12 +16,18 @@ import type { FsLstat } from '../../ports/fs.js';
 import type { PeerId } from '../../board/ids.js';
 import type { OpDraft } from '../../board/ops.js';
 import type { Engine } from '../../engine/loop.js';
+import type { ResolveResult } from '../../engine/resolve.js';
+import type { LastCheck } from '../../holds/lastCheck.js';
 import { LOOP_ACTIVE_MS } from '../../engine/loop.js';
 
 export interface EngineView {
   peer(): PeerId; displayName(peer: PeerId): string;
   A(): TreeMap; tipHeight(): number; foldedHeight(): number; fold(): FoldState;
-  scopeOf(path: string): { cls: ScopeClass; reason: NotSharedReason | null };                         // D5 scopeOfTracked; D6 admitNew for a new path
+  /** D5 scopeOfTracked for a path of A or TIP; D6 admitNew for a new path (engineScope), whose size rule reads the larger of
+   *  newSize (the bytes a Write is about to put there, or on disk at the Post; additive, new-file fix) and the stat cache's size.
+   *  `pending` (fix round 1): a new path no tick has admitted yet, its ignore status and attributes unknown; not LIVE, reason null,
+   *  and never a not-shared item: it takes no claim and enters no record until a tick admits it (an ignored path never is). */
+  scopeOf(path: string, newSize?: number): { cls: ScopeClass; reason: NotSharedReason | null; pending?: true };
   portability(path: string): { ok: true } | { ok: false; reason: string; suggestion: string };       // D7 portable()
   modeOf(path: string): string | null; symlinksEnabled(): boolean;                                   // gate row 7
   pathState(path: string): Promise<'idle' | 'applying' | 'pending' | 'busy'>;                         // Writer.pathState (ENG-38)
@@ -31,11 +37,21 @@ export interface EngineView {
   materializedOid(path: string): OidOrAbsent | null;                                                  // A12-2: the last materialized S_disk[p]
   openCsOf(seatId: string, agentId: string | null): string | null;                                    // A6-6 (Task 6; Task 12 uses it unchanged)
   csPaths(csId: string): readonly string[];                                                           // A6-6: that CsTableEntry's paths
+  /** Task 15 (A15-8, X-05, R5-14): the open seat change-sets (cs_id, seat), in table order, and Plan 3's memory-only ChangeSets.lastCheck
+   *  (get, pass) — the only source of flow/wrap last_check; nothing else reads them. */
+  openSeatCs(): ReadonlyArray<{ csId: string; seatId: string }>;
+  lastCheck(csId: string): LastCheck | null;
+  lastPass(csId: string): { ready: number | null; shared: number | null };
   addOps(drafts: readonly OpDraft[]): void;                                                           // A12-2: the outbox binding SeatRegistry also uses
   untracked(): Promise<readonly string[]>;                                                            // A12-2: Plan 2's untracked listing; never on the gate path
   snapshotEntries(): ReadonlyMap<string, { oid: OidOrAbsent; stat: FsLstat | null }>;                 // A8-8: the newest completed snapshot's private-index entries
   registry(): HoldRegistry; lastStatus(): StatusJson | null; loopPeriodMs(): number;              // A5-8: lastStatus = Plan 2's Engine.lastStatusJson()
+  /** Task 14 (A14-9, 06 §3.16.3 cowork_resolve): Engine.resolve(id, 'restore', {humanEvidence: false, actor}) for a seat actor — the one
+   *  resolve verb an MCP tool reaches (SEC-27: the view names no other verb). */
+  restore(id: string, actor: { seat: string; agent: string | null }): Promise<ResolveResult>;
   ownAnchors(): { lastFetch: Anchor | null; lastPush: Anchor | null; suspendGapMs: number };          // PRO-37 (R5-06)
+  /** Task 11 (additive): Engine.freshFetch (A11-3, X-77) for the gate's SUSPECT refresh, which holds this view and not the Engine. */
+  freshFetch(signal?: AbortSignal): Promise<void>;   // fix round 1: signal aborted (the caller's 5 s timer) removes the waiter
   checkpointCommands(): readonly string[];                                                            // TeamConfig.checks.checkpoint (R5-23)
   teamLanguage(): string | null;                                                                      // X-53 input: the team config's language; null when absent
   peerFoldedAgoMs(peer: PeerId): number | null;   // F05-11
@@ -57,9 +73,28 @@ const PORT_RULE_TEXT: Readonly<Record<PortRule, { reason: string; suggestion: st
   4: { reason: 'the name collides with another name on a case-insensitive volume', suggestion: 'rename the file so its name differs from every existing name beyond letter case' },
 });
 
-/** The production binding over an Engine and its core (memory only). */
-export function engineView(e: Engine, core: EngineCore): EngineView {
-  const scopeOf = engineScope(core);
+/** core.symlinks as git reads a boolean (false, no, off, 0 in any case: false); unset, unreadable or a failed call: true (row 7's fail-safe
+ *  covers a wrong true). The composition calls it once per attach, before the reply path ever runs. */
+export async function readSymlinks(repo: { configGet(key: string): Promise<string | null> }): Promise<boolean> {
+  try {
+    const v = await repo.configGet('core.symlinks');
+    return v === null || !/^(?:false|no|off|0)$/i.test(v.trim());
+  } catch {
+    return true;
+  }
+}
+
+/** The production binding over an Engine and its core (memory only). `symlinksEnabled` is core.symlinks, read by the caller at bind. */
+export function engineView(e: Engine, core: EngineCore,
+  o: { symlinksEnabled?: boolean; overlay?: { get(path: string, materialized: OidOrAbsent | null): ReadonlyArray<readonly [number, number]> | null } } = {}): EngineView {
+  // Task 11 fix: the scope is taken per call (engineScope reads the NEWEST prepared iteration's scope). Bound once at attach, it kept the
+  // pre-start fallback for good, whose attribute view throws for every path ("attributes of … were not requested"), so row 5 failed every
+  // edit of a tracked path with DAEMON_INTERNAL_ERROR.
+  const scopeOf = (p: string, newSize?: number): ReturnType<ReturnType<typeof engineScope>> => engineScope(core)(p, newSize);
+  const materializedOid = (path: string): OidOrAbsent | null => {
+    const entry = core.snapshot.last()?.sDiskMap.get(path);
+    return entry === undefined ? null : entry.oid;
+  };
   // A5-8: per (peer, epoch) stamps of the fold step 5 last_seq growth, and the recency state machine.
   const foldedAt = new Map<string, number>();            // key `<peer>/<epoch>` → nowMono of the newest observation that saw it grow
   let lastSeqs = new Map<string, number>();              // the last-seen per-writer last_seq, key `<peer>/<epoch>`
@@ -94,20 +129,17 @@ export function engineView(e: Engine, core: EngineCore): EngineView {
       const entry = this.A().get(path);
       return entry?.mode ?? null;
     },
-    symlinksEnabled: () => true,   // DECISION (engineView.ts): gate row 7 needs core.symlinks; no engine memory holds it and a configGet is a
-                                   // git call (banned here), so Phase 2 answers true (gate row 7 never fires) — Phase 3 (claudeDaemon) must read
-                                   // core.symlinks once at bind and pass it in; recorded as a decision point in the task report.
+    // Gate row 7 (Task 10 fix round 1): core.symlinks as the composition read it once at bind (claudeDaemon.attach, off the reply path);
+    // no git call here. Absent, it answers true, and row 7's fail-safe (a 120000 entry that lstat shows as a regular file) still denies.
+    symlinksEnabled: () => o.symlinksEnabled ?? true,
     pathState: (path) => core.writer.pathState(path),
     pendingReason: (path) => core.view?.meta.pending[path] ?? null,
     offline: () => core.fetcher.offline(),
     publishPause: () => e.lastStatusJson()?.publish_pause ?? null,
     freezeReasons: () => core.view?.meta.freeze_reasons ?? [],
-    heldRanges: (path) => e.heldRanges(path),
-    materializedOid(path) {
-      const m = core.snapshot.last();
-      const entry = m?.sDiskMap.get(path);
-      return entry === undefined ? null : entry.oid;
-    },
+    // A12-3 (R5-31): the post-refreshed overlay while its base is still the materialized S_disk[p], else Plan 3's ranges.
+    heldRanges: (path) => o.overlay?.get(path, materializedOid(path)) ?? e.heldRanges(path),
+    materializedOid,
     openCsOf(seatId, agentId) {
       void agentId;   // A6-6 (Task 6): the seat CS; agentId refines nothing in Plan 3's table
       const hit = core.cs.table().cs.find((c) => c.seat === seatId && c.state === 'open');
@@ -116,6 +148,9 @@ export function engineView(e: Engine, core: EngineCore): EngineView {
     csPaths(csId) {
       return core.cs.table().cs.find((c) => c.cs_id === csId)?.paths ?? [];
     },
+    openSeatCs: () => core.cs.table().cs.flatMap((c) => (c.state === 'open' && typeof c.seat === 'string' ? [{ csId: c.cs_id, seatId: c.seat }] : [])),
+    lastCheck: (csId) => core.cs.lastCheck.get(csId),
+    lastPass: (csId) => core.cs.lastCheck.pass(csId),
     addOps: (drafts) => { for (const d of drafts) core.outbox.add(d); },
     async untracked() {
       // The one allowed listing command (W1): `ls-files -o --exclude-standard -z` on the private index, the same
@@ -137,6 +172,7 @@ export function engineView(e: Engine, core: EngineCore): EngineView {
       return out;
     },
     registry: () => core.holds,
+    restore: (id, actor) => e.resolve(id, 'restore', { humanEvidence: false, actor }),
     lastStatus: () => e.lastStatusJson(),
     loopPeriodMs: () => e.lastStatusJson()?.loop_period_ms ?? LOOP_ACTIVE_MS,
     ownAnchors: () => {
@@ -147,6 +183,7 @@ export function engineView(e: Engine, core: EngineCore): EngineView {
       const lastPush: Anchor | null = core.lastPushMono === null ? null : { mono: core.lastPushMono, wall: clock.wallMs() - (now - core.lastPushMono) };
       return { lastFetch, lastPush, suspendGapMs: 0 };
     },
+    freshFetch: (signal) => e.freshFetch(signal),
     checkpointCommands: () => core.config.checks.checkpoint,
     teamLanguage: () => null,   // DECISION: the team config's language is not a TeamConfig field in Plan 2/3's loader (config.ts has no
                                 // `language`); Phase 3's lenient read owns it. null until then.

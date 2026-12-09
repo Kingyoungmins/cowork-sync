@@ -2,9 +2,14 @@
 
 # commonhold
 
-> commonhold is the product name; the Claude Code plugin is still installed and invoked as `cowork-sync` (`/cowork-sync:cowork ...`). A full rename of the plugin identifier, commands and paths comes in a later release.
+> Renamed from cowork-sync; the command is now `/commonhold:cowork`. To keep your settings when you move over, follow this order:
+> 1. In each clone where sync runs, stop it with the old command: `/cowork-sync:cowork stop`.
+> 2. Install commonhold as shown below, and turn the old plugin off: `claude plugin disable cowork-sync@cowork-sync`.
+> 3. Open one Claude Code session. When it starts, commonhold copies `user.json` and `repos.json` from the old data folder (`plugins/data/cowork-sync-cowork-sync`) into its own. It copies only a file its own folder does not have yet, and it never changes or deletes the old folder.
+> 4. Remove the old plugin: `claude plugin uninstall cowork-sync@cowork-sync --keep-data`. Without `--keep-data`, Claude Code deletes the old data folder; if that happens before step 3, those settings are lost.
+> 5. Start sync again: `/commonhold:cowork start`.
 
-Website: [kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
+Website: [kingyoungmins.github.io/commonhold](https://kingyoungmins.github.io/commonhold/)
 
 commonhold is a Claude Code plugin that keeps the working tree of one git
 branch in sync between several clones, in real time. Each teammate works on
@@ -55,37 +60,37 @@ repository.
 In a Claude Code session:
 
 ```text
-/plugin marketplace add Kingyoungmins/cowork-sync
-/plugin install cowork-sync@cowork-sync
+/plugin marketplace add Kingyoungmins/commonhold
+/plugin install commonhold@commonhold
 ```
 
 Or from a shell:
 
 ```sh
-claude plugin marketplace add Kingyoungmins/cowork-sync
-claude plugin install cowork-sync@cowork-sync
+claude plugin marketplace add Kingyoungmins/commonhold
+claude plugin install commonhold@commonhold
 ```
 
 Run `/reload-plugins` (or restart Claude Code) to load it. Updates are not
 automatic for this marketplace. To update, run
-`/plugin marketplace update cowork-sync`, then
-`claude plugin update cowork-sync@cowork-sync`. To remove the plugin, run
-`claude plugin uninstall cowork-sync@cowork-sync`.
+`/plugin marketplace update commonhold`, then
+`claude plugin update commonhold@commonhold`. To remove the plugin, run
+`claude plugin uninstall commonhold@commonhold`.
 
 ## Use
 
 Open Claude Code in your clone and type the commands below. Claude Code names
-the plugin's command `/cowork-sync:cowork`; type that name in full. The same
+the plugin's command `/commonhold:cowork`; type that name in full. The same
 verbs also run in a terminal, as `node "<plugin folder>/dist/cli.js" <verb>`;
-`/cowork-sync:cowork view` prints that path.
+`/commonhold:cowork view` prints that path.
 
 | Command | What it does |
 | :- | :- |
-| `/cowork-sync:cowork start [--branch <b>]` | Starts sync for this repository, on the current branch. The first PC creates the shared board on the remote; every later PC joins it. The daemon keeps running in the background. |
-| `/cowork-sync:cowork status` | Prints a short summary: the state (`ok`, `degraded`, `offline`, `frozen`, `down` and so on), the branch, and what is still waiting to be published or applied. |
-| `/cowork-sync:cowork view` | Prints the command that opens the read-only viewer. The viewer opens only from a terminal: run that command there and it opens in your browser. If your build does not have the viewer process yet, it refuses with `RF_VIZ_START_FAILED` (see [CHANGELOG.md](CHANGELOG.md)). |
-| `/cowork-sync:cowork stop` | Stops the daemon cleanly. Your files stay as they are. |
-| `/cowork-sync:cowork help` | Lists the commands. |
+| `/commonhold:cowork start [--branch <b>]` | Starts sync for this repository, on the current branch. The first PC creates the shared board on the remote; every later PC joins it. The daemon keeps running in the background. |
+| `/commonhold:cowork status` | Prints a short summary: the state (`ok`, `degraded`, `offline`, `frozen`, `down` and so on), the branch, and what is still waiting to be published or applied. |
+| `/commonhold:cowork view` | Prints the command that opens the read-only viewer. The viewer opens only from a terminal: run that command there and it opens in your browser. If your build does not have the viewer process yet, it refuses with `RF_VIZ_START_FAILED` (see [CHANGELOG.md](CHANGELOG.md)). |
+| `/commonhold:cowork stop` | Stops the daemon cleanly. Your files stay as they are. |
+| `/commonhold:cowork help` | Lists the commands. |
 
 When a command refuses, it prints the reason with a code, and a `next:` line
 with the command to run. When the daemon itself refuses to start, its own lines

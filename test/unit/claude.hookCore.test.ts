@@ -3,7 +3,7 @@
 // 1.5 s deadline sleep referenced (P5-EC-3 (c)): run-tests may print an open-handles note for that Timeout.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { machineClock, runCore, type CoreDeps, type CoreEnv, type CoreIo } from '../../src/claude/client/hookCore.js';
@@ -97,6 +97,33 @@ test('runCore sends exactly one hook frame built by buildPayload and maps the re
   daemon.reply({ decision: 'none' });
 });
 
+test('new-file fix round 1: a Write of a new file beneath a junction or symlink is sent as its real path (into the gitdir: row 4), and one escaping the repo sends no frame (G4)', async () => {
+  // Review of f9486736 item 4: the daemon's row 4 compares strings, so the path must already be the real one. The loader's target is
+  // canonRoot of the deepest existing ancestor (realpath), so docs/h/pre-commit with docs/h → .git/hooks arrives as .git/hooks/pre-commit.
+  mkdirSync(join(r.dir, 'docs'), { recursive: true });
+  mkdirSync(join(r.gitdir, 'hooks'), { recursive: true });
+  const intoGit = join(r.dir, 'docs', 'h');
+  const outside = join(r.dir, 'docs', 'out');
+  symlinkSync(join(r.gitdir, 'hooks'), intoGit, 'junction');
+  symlinkSync(r.base, outside, 'junction');
+  try {
+    daemon.reply({ decision: 'none' });
+    const before = daemon.frames().length;
+    for (const leaf of ['pre-commit', join('sub', 'pre-push')]) {
+      const input = parseHookInput('PreToolUse', preToolJson('Write', r.dir, { filePath: join(intoGit, leaf) }));
+      await runCore('PreToolUse', input, liveRepoOf(r), null, coreEnv(), recordingIo(), deps());
+    }
+    const paths = daemon.frames().slice(before).filter((f) => f.frame['t'] === 'hook').map((f) => (f.frame['payload'] as { path?: string }).path);
+    assert.deepEqual(paths, ['.git/hooks/pre-commit', '.git/hooks/sub/pre-push']);
+    const mid = daemon.frames().length;
+    const esc = parseHookInput('PreToolUse', preToolJson('Write', r.dir, { filePath: join(outside, 'x.txt') }));
+    await assert.rejects(runCore('PreToolUse', esc, liveRepoOf(r), null, coreEnv(), recordingIo(), deps()), /outside the repo/);
+    assert.equal(daemon.frames().slice(mid).filter((f) => f.frame['t'] === 'hook').length, 0, 'no hook frame: main() answers G4');
+  } finally {
+    for (const l of [intoGit, outside]) try { unlinkSync(l); } catch { rmSync(l, { force: true }); }
+  }
+});
+
 test('SessionStart carries static_policy_hits and messaging_present', async () => {
   mkdirSync(join(r.home, '.claude'), { recursive: true });
   mkdirSync(join(r.dir, '.claude'), { recursive: true });
@@ -162,4 +189,15 @@ test('a hook whose handshakes fail records SEC_IPC_HANDSHAKE_FAILED in <cowork>/
   await runCore('PreToolUse', parseHookInput('PreToolUse', preToolJson('Edit', r.dir, { filePath: join(r.dir, 'src', 'c.ts') })), liveRepoOf(r), null, coreEnv(), recordingIo(),
     { ...deps(), ipc: refused });
   assert.equal(lines().length, n);
+});
+
+test('SessionStart runs the one-time data directory migration (the rename) before it reads user.json', async () => {
+  const data = join(r.base, 'migrate', 'plugins', 'data');
+  mkdirSync(join(data, 'cowork-sync-cowork-sync'), { recursive: true });
+  writeFileSync(join(data, 'cowork-sync-cowork-sync', 'user.json'), '{"language":"ko"}');
+  const repo = { ...liveRepoOf(r), dataDir: join(data, 'commonhold-commonhold') };
+  const outcome = await runCore('SessionStart', parseHookInput('SessionStart', hookJson('SessionStart', r.dir)), repo, null, coreEnv(), recordingIo(), deps());
+  assert.equal(outcome.exit, 0);
+  assert.equal(readFileSync(join(data, 'commonhold-commonhold', 'user.json'), 'utf8'), '{"language":"ko"}');
+  assert.ok(existsSync(join(data, 'cowork-sync-cowork-sync', 'user.json')), 'the old directory stays');
 });

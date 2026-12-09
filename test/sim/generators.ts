@@ -85,11 +85,25 @@ export type HoldsFaultKind = FaultKind | 'lock_share_read' | 'lock_share_none' |
  * (`{name, engineWeight, weights}`) keep compiling; editGenerator ignores it.
  */
 export interface GeneratorProfile {
-  readonly name: 'edits' | 'faults' | 'holds' | 'claims';
+  readonly name: 'edits' | 'faults' | 'holds' | 'claims' | 'seats';
   readonly engineWeight: number;
   readonly steps?: number;
-  readonly weights: Readonly<Partial<Record<ClaimsOpKind | HoldsEditKind | HoldsFaultKind, number>>>;
+  readonly weights: Readonly<Partial<Record<ClaimsOpKind | HoldsEditKind | HoldsFaultKind | SeatsOpKind, number>>>;
 }
+
+/** Plan 5 Task 17 (A17-5, R5-16): the fake-seat op kinds of the `seats` profile (test/sim/fakeSeats.ts runs them). */
+export type SeatsOpKind = 'seat_edit' | 'seat_read_full' | 'seat_read_ranged' | 'seat_bash' | 'seat_bash_background' | 'seat_formatter' | 'seat_deny_prone_edit' | 'seat_stop'
+  | 'seat_prompt' | 'seat_doorbell' | 'seat_slash_verb' | 'seat_context_reset' | 'seat_mcp_kill' | 'seat_claude_kill' | 'seat_permission_hold' | 'seat_drop_post';
+/** Every SeatsOpKind, in the draw order of seatsGenerator's weighted draw. */
+export const SEATS_OP_KINDS: readonly SeatsOpKind[] = Object.freeze([
+  'seat_edit', 'seat_read_full', 'seat_read_ranged', 'seat_bash', 'seat_bash_background', 'seat_formatter', 'seat_deny_prone_edit', 'seat_stop',
+  'seat_prompt', 'seat_doorbell', 'seat_slash_verb', 'seat_context_reset', 'seat_mcp_kill', 'seat_claude_kill', 'seat_permission_hold', 'seat_drop_post',
+] as SeatsOpKind[]);
+/** Task 17's weight table: 70 per 100 draws (engineWeight 30 is the rest: PROFILES.seats' "engineWeight 0.3" as an integer weight). */
+const SEATS_WEIGHTS: Readonly<Record<SeatsOpKind, number>> = Object.freeze({
+  seat_edit: 14, seat_read_full: 4, seat_read_ranged: 3, seat_bash: 6, seat_bash_background: 2, seat_formatter: 2, seat_deny_prone_edit: 5, seat_stop: 6,
+  seat_prompt: 6, seat_doorbell: 3, seat_slash_verb: 4, seat_context_reset: 3, seat_mcp_kill: 3, seat_claude_kill: 2, seat_permission_hold: 3, seat_drop_post: 4,
+});
 
 export const EDIT_KINDS: readonly EditKind[] = Object.freeze(['new_file', 'edit_own', 'edit_band', 'edit_same_line', 'append_md', 'eol_rewrite', 'delete_own', 'temp_file', 'secret_name']);
 export const FAULT_KINDS: readonly FaultKind[] = Object.freeze(['partition', 'heal', 'reject_transient', 'race_push']);
@@ -139,12 +153,14 @@ export const CLAIMS_PEER_PROFILE = (index: number): { autocrlf: boolean; withFil
  * R-31: `edits` = human edits only (about half the steps are engine steps); `faults` adds partitions, transient rejections and lease races.
  * R3-47: `holds` = 60 steps of the Task 13 catalogue (engineWeight 45); edits and faults gain steps 40 and are otherwise unchanged.
  * R4-59: `claims` = 50 steps of the scripted-seat catalogue (engineWeight 42; a null draw is an engine step).
+ * Plan 5 Task 17 (R5-16): `seats` = 60 steps of the fake-seat catalogue (engineWeight 30 of 100: the plan's 0.3 as an integer weight).
  */
-export const PROFILES: Readonly<Record<'edits' | 'faults' | 'holds' | 'claims', GeneratorProfile & { readonly steps: number }>> = Object.freeze({
+export const PROFILES: Readonly<Record<'edits' | 'faults' | 'holds' | 'claims' | 'seats', GeneratorProfile & { readonly steps: number }>> = Object.freeze({
   edits: Object.freeze({ name: 'edits', engineWeight: 18, steps: 40, weights: EDIT_WEIGHTS }),
   faults: Object.freeze({ name: 'faults', engineWeight: 22, steps: 40, weights: Object.freeze({ ...EDIT_WEIGHTS, partition: 1, heal: 1, reject_transient: 1, race_push: 2 }) }),
   holds: Object.freeze({ name: 'holds', engineWeight: 45, steps: 60, weights: HOLDS_WEIGHTS }),
   claims: Object.freeze({ name: 'claims', engineWeight: 45, steps: 60, weights: CLAIMS_WEIGHTS }),   // engineWeight = holds's (plan 1579)
+  seats: Object.freeze({ name: 'seats', engineWeight: 30, steps: 60, weights: SEATS_WEIGHTS }),
 });
 
 // ---- the seed files ------------------------------------------------------------------------------------------------

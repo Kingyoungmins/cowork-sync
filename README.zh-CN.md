@@ -2,7 +2,14 @@
 
 # commonhold
 
-网站(英文):[kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
+> 原名 cowork-sync;命令现在是 `/commonhold:cowork`。要保留你的设置,请按以下顺序迁移:
+> 1. 在每个正在同步的克隆里,用旧命令停止同步:`/cowork-sync:cowork stop`。
+> 2. 按下文安装 commonhold,并关闭旧插件:`claude plugin disable cowork-sync@cowork-sync`。
+> 3. 打开一个 Claude Code 会话。会话开始时,commonhold 会把旧数据文件夹(`plugins/data/cowork-sync-cowork-sync`)里的 `user.json` 和 `repos.json` 复制到自己的文件夹。它只复制自己文件夹里还没有的文件,不会修改或删除旧文件夹。
+> 4. 移除旧插件:`claude plugin uninstall cowork-sync@cowork-sync --keep-data`。不加 `--keep-data` 时,Claude Code 会删除旧数据文件夹;如果在第 3 步之前删除,这些设置就会丢失。
+> 5. 重新开始同步:`/commonhold:cowork start`。
+
+网站(英文):[kingyoungmins.github.io/commonhold](https://kingyoungmins.github.io/commonhold/)
 
 commonhold 是一个 Claude Code 插件,可以让多个克隆之间实时同步同一个 git
 分支的工作树。每位队友在自己的电脑上、自己的克隆里,使用自己的 Claude Code
@@ -48,36 +55,36 @@ commonhold 是个人的源码可见(source-available)项目,与任何公司或�
 在 Claude Code 会话中:
 
 ```text
-/plugin marketplace add Kingyoungmins/cowork-sync
-/plugin install cowork-sync@cowork-sync
+/plugin marketplace add Kingyoungmins/commonhold
+/plugin install commonhold@commonhold
 ```
 
 或者在 shell 中:
 
 ```sh
-claude plugin marketplace add Kingyoungmins/cowork-sync
-claude plugin install cowork-sync@cowork-sync
+claude plugin marketplace add Kingyoungmins/commonhold
+claude plugin install commonhold@commonhold
 ```
 
 运行 `/reload-plugins`(或重启 Claude Code)来加载插件。这个插件市场不会自动
-更新。更新时,先运行 `/plugin marketplace update cowork-sync`,再运行
-`claude plugin update cowork-sync@cowork-sync`。要移除插件,运行
-`claude plugin uninstall cowork-sync@cowork-sync`。
+更新。更新时,先运行 `/plugin marketplace update commonhold`,再运行
+`claude plugin update commonhold@commonhold`。要移除插件,运行
+`claude plugin uninstall commonhold@commonhold`。
 
 ## 使用
 
 在你的克隆中打开 Claude Code,输入下面的命令。Claude Code 把插件的命令命名
-为 `/cowork-sync:cowork`,请完整输入这个名称。同样的子命令也可以在终端中运
+为 `/commonhold:cowork`,请完整输入这个名称。同样的子命令也可以在终端中运
 行,形式为 `node "<plugin folder>/dist/cli.js" <verb>`;
-`/cowork-sync:cowork view` 会打印这个路径。
+`/commonhold:cowork view` 会打印这个路径。
 
 | 命令 | 作用 |
 | :- | :- |
-| `/cowork-sync:cowork start [--branch <b>]` | 为当前仓库在当前分支上启动同步。第一台电脑会在远程仓库上创建共享看板(board),之后的电脑则加入这个看板。守护进程在后台持续运行。 |
-| `/cowork-sync:cowork status` | 打印简短的摘要:状态(`ok`、`degraded`、`offline`、`frozen`、`down` 等)、分支,以及还在等待发布或应用的内容。 |
-| `/cowork-sync:cowork view` | 打印打开只读查看器的命令。查看器只能从终端打开:在终端里运行该命令,它就会在浏览器中打开。如果你的构建还没有查看器进程,它会以 `RF_VIZ_START_FAILED` 拒绝(见 [CHANGELOG.md](CHANGELOG.md))。 |
-| `/cowork-sync:cowork stop` | 干净地停止守护进程。你的文件保持原样。 |
-| `/cowork-sync:cowork help` | 列出所有命令。 |
+| `/commonhold:cowork start [--branch <b>]` | 为当前仓库在当前分支上启动同步。第一台电脑会在远程仓库上创建共享看板(board),之后的电脑则加入这个看板。守护进程在后台持续运行。 |
+| `/commonhold:cowork status` | 打印简短的摘要:状态(`ok`、`degraded`、`offline`、`frozen`、`down` 等)、分支,以及还在等待发布或应用的内容。 |
+| `/commonhold:cowork view` | 打印打开只读查看器的命令。查看器只能从终端打开:在终端里运行该命令,它就会在浏览器中打开。如果你的构建还没有查看器进程,它会以 `RF_VIZ_START_FAILED` 拒绝(见 [CHANGELOG.md](CHANGELOG.md))。 |
+| `/commonhold:cowork stop` | 干净地停止守护进程。你的文件保持原样。 |
+| `/commonhold:cowork help` | 列出所有命令。 |
 
 当命令被拒绝时,它会打印带代码的原因,以及一行 `next:`,给出应该运行的命令。
 如果守护进程自己拒绝启动,它自己的输出会跟在

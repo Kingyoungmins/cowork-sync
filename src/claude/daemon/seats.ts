@@ -290,7 +290,7 @@ export class SeatRegistry {
   }
 
   /** Seat end: one seat_end draft, one claim release (X-22), one signal, every onEnd once; a second end is a no-op. */
-  async end(seatIn: Seat, why: 'mcp_eof' | 'pid_gone'): Promise<void> {
+  async end(seatIn: Seat, why: 'mcp_eof' | 'pid_gone' | 'removed'): Promise<void> {   // 'removed': Task 9's removalShutdown (LIF-36)
     const seat = seatIn as unknown as RegistrySeat;
     if (seat.ended) return;
     seat.ended = true;

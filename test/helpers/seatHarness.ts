@@ -39,9 +39,11 @@ import type { Notifier } from '../../src/ports/notifier.js';
 import { realRandom, randomHex } from '../../src/ports/random.js';
 import { nullLog } from '../../src/ports/log.js';
 import type { VirtualClock } from '../sim/vclock.js';
+import type { Clock } from '../../src/ports/clock.js';
 import { GatedClock } from './gatedClock.js';
 import { TraceRecorder } from '../sim/traceRecorder.js';
 import { makeEngines, type EngineFixture } from './engineFixture.js';
+import type { CoreOptions } from './coreFixture.js';
 import { setupLiveRepo, PLATFORM } from './liveRepo.js';
 import { createClaudeDaemon, plan5Bindings, type ClaudeBindings, type ClaudeDaemon, type ClaudeDaemonDeps,
   type CoordToolsPort, type RevertViewPort } from '../../src/claude/daemon/claudeDaemon.js';
@@ -106,13 +108,16 @@ const attributionOf = (daemons: ClaudeDaemon[], i: number): AttributionPort => d
 export async function seatHarness(o?: { peers?: number; noAttach?: boolean; bindings?: Partial<ClaudeBindings>; clock?: VirtualClock;
   ctx?: ClaudeDaemonDeps['ctxOverrides']; pluginVersion?: string; hookProto?: number; humanLeaseMin?: number; files?: Record<string, Buffer>;
   /** C-STOP (F2 #90): each peer's daemon gets ClaudeDaemonDeps.requestStop = () => requestStop(peer); none by default. */
-  requestStop?: (peer: number) => void }): Promise<SeatHarness> {
+  requestStop?: (peer: number) => void;
+  /** The engines' port override (makeEngines' `ports`, X-15), applied after plan3Ports() and plan4Ports(); none by default. */
+  ports?: CoreOptions['ports'] }): Promise<SeatHarness> {
   const peers = o?.peers ?? 1;
   const clock = o?.clock ?? new GatedClock({ startMono: 1_000_000 });
   const daemons: ClaudeDaemon[] = [];
   const engines = await makeEngines(`seat-harness-${harnessCount++}`, {
     n: peers,
     files: o?.files,
+    ports: o?.ports,
     // A5-13: every peer's lease IS its daemon's SeatLeasePort, read lazily (the daemon exists by the time an
     // engine iteration reads it; before attach the source is empty, so the lease idles from composition —
     // decision 7-1 reading (a), contract 2765).
@@ -255,7 +260,10 @@ export interface FakeSeatOptions { seatKey?: string; seatId?: string; withMcp?: 
   /** A6-12: the CLAUDE_CODE_MESSAGING_SOCKET value runCore's env carries; the default seat_key is its sha-256 (seatKeyOf's rule). */
   socketValue?: string;
   /** Extra env keys runCore's env carries (the A4-11 kill switch COWORK_TEST_KILL_BEFORE_PRINTED in the delivery tests). */
-  env?: Record<string, string>; }
+  env?: Record<string, string>;
+  /** Plan 5 Task 11 fix round 1: 'harness' runs the core-mode hook's deadline on the harness clock (its start instant and every wait), so a
+   *  cell that moves the harness clock decides the hook's 1.5 s / 7 s budget and a slow machine's real time does not; default 'machine'. */
+  hookClock?: 'machine' | 'harness'; }
 
 export interface FakeSeat {
   hook(event: string, json?: Record<string, unknown>): Promise<CoreOutcome & { stdout: string; stderr: string; reply: ReplyFrame | null }>;
@@ -291,6 +299,8 @@ function fakeSeat(daemon: ClaudeDaemon, endpoint: string, ipcKey: Buffer, clock:
   let scriptIndex = 0;
   let mcp: SecureConn | null = null;
   const seen: SessionServerFrame[] = [];   // every frame the MCP connection received, in order (server.test's cells)
+  const toolWaiters = new Map<string, (r: McpToolResult) => void>();   // Task 14: tool() resolves at its tool_result (by call_id)
+  let toolSeq = 0;
 
   const send = (f: SessionClientFrame): void => { mcp?.send(f); };
   const connectMcp = async (): Promise<void> => {
@@ -299,6 +309,10 @@ function fakeSeat(daemon: ClaudeDaemon, endpoint: string, ipcKey: Buffer, clock:
     mcp.onFrame((f) => {
       const frame = f as SessionServerFrame;
       seen.push(frame);
+      if (frame.t === 'tool_result') {
+        const w = toolWaiters.get(frame.call_id);
+        if (w !== undefined) { toolWaiters.delete(frame.call_id); w({ text: frame.text, structured: frame.structured as Json }); }
+      }
       if (frame.t === 'ring') {                       // A6-12's script; Task 6 tests drive it
         const next: 'sent' | 'refused' | 'error' | 'silent' | undefined = script[scriptIndex];
         scriptIndex += 1;
@@ -310,6 +324,10 @@ function fakeSeat(daemon: ClaudeDaemon, endpoint: string, ipcKey: Buffer, clock:
   const hook = async (event: string, json?: Record<string, unknown>): Promise<CoreOutcome & { stdout: string; stderr: string; reply: ReplyFrame | null }> => {
     const input: Record<string, unknown> = { ...(PAYLOAD_DEFAULTS[event] ?? {}), ...(json ?? {}) };
     const mode = opts?.mode ?? 'core';
+    const harnessHook = opts?.hookClock === 'harness';
+    // The harness hook clock reads the harness time (the deadline's budget) and polls in real time (its waits are polls that check the
+    // deadline again: an early wake is harmless, a frozen one would hang the hook).
+    const hookClock: Clock = { monoMs: () => clock.monoMs(), wallMs: () => clock.wallMs(), sleep: (ms) => new Promise<void>((r) => { setTimeout(r, Math.max(1, Math.min(ms, 10))); }) };
     if (event === 'PreToolUse') {
       const toolName = String(input['tool_name'] ?? 'Edit');
       if (EDIT_TOOLS.has(toolName)) {
@@ -343,15 +361,16 @@ function fakeSeat(daemon: ClaudeDaemon, endpoint: string, ipcKey: Buffer, clock:
       const parsed = parseHookInput(event as never, raw);
       const env: CoreEnv = {
         env: { CLAUDE_CODE_MESSAGING_SOCKET: socketValue, ...(opts?.env ?? {}) }, ppid: pid, pluginRoot: '',   // no runtime copy source: copyRuntime fails and is swallowed
-        startNs: process.hrtime.bigint(), platform: PLATFORM, home: os.homedir(), osLocale: 'en',
+        startNs: harnessHook ? BigInt(Math.floor(clock.monoMs())) * 1_000_000n : process.hrtime.bigint(), platform: PLATFORM, home: os.homedir(), osLocale: 'en',
       };
       const seen: string[] = [];
+      const errs: string[] = [];
       const outcome = await runCore(event as never, parsed as never, daemon.ctx.repo, null, env, {
         stdout: (s) => { if (s !== '') seen.push(s); },
-        stderr: () => undefined,
+        stderr: (s) => { if (s !== '') errs.push(s); },
         flush: async () => undefined,
       }, {
-        fs: daemon.ctx.ports.fs, ipc: realIpc, clock: machineClock, random: realRandom,
+        fs: daemon.ctx.ports.fs, ipc: realIpc, clock: harnessHook ? hookClock : machineClock, random: realRandom,
         spawner: { spawn: () => undefined }, acl: realWinAcl, uid: process.getuid?.() ?? null, probe: realRootProbe,   // P5-EC-9: no child starts
       });
       // The host sees only the encoded output (runCore returns the exit code); map the stdout back onto the
@@ -369,7 +388,7 @@ function fakeSeat(daemon: ClaudeDaemon, endpoint: string, ipcKey: Buffer, clock:
             ? { t: 'reply', batch_id: '', decision: 'context', text: spec.additionalContext, system, events: [], cursor: 0 }
             : { t: 'reply', batch_id: '', decision: 'none', text: '', system, events: [], cursor: 0 };
       }
-      return { ...outcome, stdout, stderr: '', reply };
+      return { ...outcome, stdout, stderr: errs.join(''), reply };
     }
     const header: HookHeader = {
       seat_key: seatKeyHex, claude_pid: pid, session_id: String(input['session_id'] ?? `sess-${ordinal}`),
@@ -416,9 +435,13 @@ function fakeSeat(daemon: ClaudeDaemon, endpoint: string, ipcKey: Buffer, clock:
       }
     },
     heartbeat: async () => { if (mcp === null) await connectMcp(); send({ t: 'heartbeat' }); },
-    tool: async (): Promise<McpToolResult> => {
-      // Task 7 binds the server's tool dispatch (handleTool); 3a answers no tool request (the dispatch closes).
-      throw new Error('seatHarness.tool: the tool dispatch lands with Task 7');
+    tool: async (name: ToolName, args: Json): Promise<McpToolResult> => {
+      // Task 14: one tool frame on the seat's MCP connection, answered by registerMcpRequests' handler (call hello() first to pair).
+      if (mcp === null) await connectMcp();
+      const callId = `t${++toolSeq}`;
+      const r = new Promise<McpToolResult>((resolve) => { toolWaiters.set(callId, resolve); });
+      send({ t: 'tool', call_id: callId, name, args: args as never });
+      return r;
     },
     mcpEof: async () => { send({ t: 'seat_end' }); await new Promise<void>((r) => { setTimeout(r, 5).unref(); }); mcp?.close(); mcp = null; },
     mcpDrop: () => { mcp?.close(); mcp = null; },

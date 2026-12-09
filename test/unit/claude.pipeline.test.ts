@@ -42,9 +42,10 @@ test('STEP_ORDER is the fixed 14-row table of 06 §3.4.2/§3.7/§3.8.4/§3.12/§
   assert.deepEqual(STEP_ORDER.Notification, ['seat.register', 'health.observe']);
 });
 
-test('TICK_ORDER is the A5-7 order (+ meter, F2 #7)', () => {
-  // The meter's 1 s window roll runs before `ring`, so the ring ticker sees a PULL_MODE flag cleared in the same run.
-  assert.deepEqual(TICK_ORDER, ['seats', 'turns', 'idle', 'meter', 'ring', 'leases', 'health', 'liveness', 'engineView']);
+test('TICK_ORDER is the A5-7 order (+ meter, F2 #7; + shadows, Plan 5 Task 11 fix round 3)', () => {
+  // The meter's 1 s window roll runs before `ring`, so the ring ticker sees a PULL_MODE flag cleared in the same run. `shadows` (the
+  // deferred deny records' retry) runs last: a slow conversion holds up no other ticker of the run.
+  assert.deepEqual(TICK_ORDER, ['seats', 'turns', 'idle', 'meter', 'ring', 'leases', 'health', 'liveness', 'engineView', 'shadows']);
 });
 
 test('registerStep/registerTicker throw on a duplicate', () => {

@@ -296,6 +296,8 @@ export class Snapshotter {
   private readonly future = new Map<string, { stat: FsLstat; firstMono: number }>();
   private index: { stat: FsLstat | null; map: Map<string, TreeEntry> } | null = null;
   private listing: { entries: string[]; dirs: Map<string, FsLstat | null>; mono: number } | null = null;
+  /** admittedNew's set over the newest listing's entries (rebuilt when the listing is a new array). */
+  private listedSet: { of: string[]; set: Set<string> } | null = null;
   private detectKey: string | null = null;
   private lastMat: Materialized | null = null;
   /** core.fileMode (never on Windows) and core.ignorecase, read once. */
@@ -322,6 +324,20 @@ export class Snapshotter {
 
   last(): Materialized | null {
     return this.lastMat;
+  }
+
+  /**
+   * New-file fix round 1 (03-data D6 step 1; Plan 5 EngineView.scopeOf): whether the last tick admitted a new path through D6 with its
+   * attributes — it is in the private index, or in the newest untracked listing (`ls-files -o --exclude-standard`: so not ignored)
+   * and that tick neither refused it (notAdmitted) nor left it unread (an `unreadable` exclusion: beneath a link, an lstat error).
+   * Memory only. False for a path no listing has named: its ignore status and attributes are not known.
+   */
+  admittedNew(path: string): boolean {
+    if (this.index?.map.has(path) === true) return true;
+    const L = this.listing;
+    if (L === null) return false;
+    if (this.listedSet?.of !== L.entries) this.listedSet = { of: L.entries, set: new Set(L.entries) };
+    return this.listedSet.set.has(path) && !this.flowNotAdmitted.has(path) && this.flowExcluded.get(path)?.reason !== 'unreadable';
   }
 
   /** Plan 3 Task 18 (rev 2.5, F14; UX-33): the flow's view of the last tick (SnapshotFlowView); a pure read of memory. */

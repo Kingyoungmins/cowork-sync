@@ -1,1 +1,1 @@
-{"enabledPlugins": {"cowork-sync@test-market": false, "other@test-market": true}, "statusLine": {"type": "command", "command": "echo user"}}
+{"enabledPlugins": {"commonhold@test-market": false, "other@test-market": true}, "statusLine": {"type": "command", "command": "echo user"}}

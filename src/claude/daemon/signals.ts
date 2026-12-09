@@ -56,6 +56,20 @@ export class SignalPump {
     return Promise.resolve();
   }
 
+  /** Additive (Task 12, R-F2-5 "post.edit awaits the effect's send before it reads openCsOf"): as send, but the promise
+   *  resolves once Plan 3's queueSignal has run (Engine.signal's own promise; it waits as long as an engine iteration
+   *  already in flight). Never rejects: a rejection is logged as by send. post.edit races it against CONFIRM_P95_MS. */
+  sendSettled(s: CsSignal): Promise<void> {
+    let p: Promise<void>;
+    try {
+      p = this.engine.signal(s);
+    } catch (err) {
+      this.logRejected(s, err);
+      return Promise.resolve();
+    }
+    return p.then(() => undefined, (err: unknown) => { this.logRejected(s, err); });
+  }
+
   /** A6-4/A13-5 (X5-12): the one per-CS cand_seq counter = 1 + max(the last value this run returned for csId, the
    *  CS's CsTableEntry.cap_seq). Green checkpoints (Task 6), edit candidates (Task 13) and cowork_checkpoint
    *  (Task 14) draw from it. */

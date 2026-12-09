@@ -12,8 +12,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Two jobs per os x node leg, side by side on two runners (no `needs:`), together exactly the gates of `npm run ci` in
-# its order: `test` runs lint … sim:smoke, `sim` runs the real-engine seeds (R-33 amendment, Task 19 fix round 1: the
+# Two jobs per os x node leg, side by side on separate runners (no `needs:`), together exactly the gates of `npm run ci` in
+# its order: `test` runs lint … sim:smoke (npm test split into 8 shards, the other gates in shard 1), `sim` runs the real-engine seeds (R-33 amendment, Task 19 fix round 1: the
 # budgets were measured on the reference PC, the Task 19 report records them, and the timeouts below carry a 1.5x
 # margin; the seeds no longer share one job with npm test). Plan 3 Task 16 (R3-51, R3-55; Ruling R3-51/55-A, fix round 1):
 # every seed of every profile asserts all sixteen exit oracles after every op, so R3-51's 100 seeds per leg never fit a PR
@@ -23,12 +23,18 @@ concurrency:
 # §3.11's 20-minute leg budget (a `::warning::` when over; reported, never failed).
 jobs:
   test:
-    name: ${{ matrix.os }} / node ${{ matrix.node }}
+    name: ${{ matrix.os }} / node ${{ matrix.node }} / shard ${{ matrix.shard }}/8
     runs-on: ${{ matrix.os }}
     # npm test sets per-test timeouts up to 60 min (the 200-apply BOM+CRLF test, Task 17's carry), and every one must end
     # before the job does: 1.5 x 60 min. Ruling R3-51/55-A (a): npm test must end within these 90 min on a 4-core hosted
     # runner, so its SIM forms are trimmed (the heavy forms run in sim-exit.yml's test-sim job, R3-55) to keep
     # npm test within 60 min on the reference PC; the measurement is in the Plan 3 Task 16 report (fix round 1).
+    # Shards (2026-12-09): by Plan 5 the whole suite (316 unit + 376 integration files) no longer fit: the public CI run
+    # 48279684846 (PR #5) cancelled npm test at 90 min on every leg, ubuntu about 238 of the 376 integration files in, Windows
+    # Node 20 about 91 in (some 200+ min in all). So each leg runs npm test in 8 shards (`--shard i/8`: every 8th file of the
+    # sorted list from file i, tools/test/shard.mjs; the 8 together run every file exactly once), about 30-40 min each on
+    # Windows, under the same 90 min. lint, typecheck and SIM smoke run once per leg, in shard 1; build runs in every shard
+    # (tests run dist/).
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -36,6 +42,7 @@ jobs:
         # 20.x = newest Node 20, which meets the >=20.6 dev-tooling floor (package.json engines).
         os: [windows-latest, macos-latest, ubuntu-latest]
         node: ['20.x', '24.x']
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       # Windows legs use the Git for Windows checkout profile (11-testing TST-13); set it before checkout.
       - name: core.autocrlf=true (Windows)
@@ -52,20 +59,25 @@ jobs:
           node --version
           npm --version
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
+      - name: lint (shard 1)
+        if: matrix.shard == 1
+        run: npm run lint
+      - name: typecheck (shard 1)
+        if: matrix.shard == 1
+        run: npm run typecheck
       - run: npm run build
       # R3-55: npm test's minutes go to the job summary (the leg's SIM minutes are the sim job's last step).
       - name: npm test start
         shell: bash
         run: echo "NPM_TEST_START=$(date +%s)" >> "$GITHUB_ENV"
-      - run: npm test
+      - run: npm test -- --shard ${{ matrix.shard }}/8
       - name: npm test minutes
         if: ${{ !cancelled() }}
         shell: bash
         run: npx tsx tools/sim/leg-budget.ts --npm-test-since "$NPM_TEST_START"
       # Plan 1 budget (11-testing §3.11): 10 fixed seeds x 3 peers x 20 ops with the NaiveEngine.
-      - name: SIM smoke (NaiveEngine, 10 seeds)
+      - name: SIM smoke (NaiveEngine, 10 seeds; shard 1)
+        if: matrix.shard == 1
         run: npm run sim:smoke
 
   sim:

@@ -19,7 +19,7 @@ registerClaudeCatalog('en', {
   T_FUZZ_100: { text: 'z'.repeat(100) },
   T_FUZZ_240: { text: 'b'.repeat(240) },
   T_FUZZ_300: { text: 'f'.repeat(300) },
-  HELDREG: { text: '[cowork-sync] HELDREG {reason}', params: { reason: 'note' } },
+  HELDREG: { text: '[commonhold] HELDREG {reason}', params: { reason: 'note' } },
 });
 
 const TEMPLATES = ['T_FUZZ_45', 'T_FUZZ_100', 'T_FUZZ_240', 'T_FUZZ_300'] as const;

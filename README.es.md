@@ -2,7 +2,14 @@
 
 # commonhold
 
-Sitio web (en inglés): [kingyoungmins.github.io/cowork-sync](https://kingyoungmins.github.io/cowork-sync/)
+> Antes se llamaba cowork-sync; el comando ahora es `/commonhold:cowork`. Para conservar tus ajustes, sigue este orden:
+> 1. En cada clon donde corre la sincronización, detenla con el comando antiguo: `/cowork-sync:cowork stop`.
+> 2. Instala commonhold como se indica abajo y desactiva el plugin antiguo: `claude plugin disable cowork-sync@cowork-sync`.
+> 3. Abre una sesión de Claude Code. Al empezar, commonhold copia `user.json` y `repos.json` de la carpeta de datos antigua (`plugins/data/cowork-sync-cowork-sync`) a la suya. Solo copia un archivo que su carpeta aún no tiene, y nunca cambia ni borra la carpeta antigua.
+> 4. Quita el plugin antiguo: `claude plugin uninstall cowork-sync@cowork-sync --keep-data`. Sin `--keep-data`, Claude Code borra la carpeta de datos antigua; si eso ocurre antes del paso 3, esos ajustes se pierden.
+> 5. Vuelve a iniciar la sincronización: `/commonhold:cowork start`.
+
+Sitio web (en inglés): [kingyoungmins.github.io/commonhold](https://kingyoungmins.github.io/commonhold/)
 
 commonhold es un plugin de Claude Code que mantiene sincronizado, en tiempo
 real, el árbol de trabajo de una rama de git entre varios clones. Cada
@@ -60,38 +67,38 @@ repositorio.
 En una sesión de Claude Code:
 
 ```text
-/plugin marketplace add Kingyoungmins/cowork-sync
-/plugin install cowork-sync@cowork-sync
+/plugin marketplace add Kingyoungmins/commonhold
+/plugin install commonhold@commonhold
 ```
 
 O desde una shell:
 
 ```sh
-claude plugin marketplace add Kingyoungmins/cowork-sync
-claude plugin install cowork-sync@cowork-sync
+claude plugin marketplace add Kingyoungmins/commonhold
+claude plugin install commonhold@commonhold
 ```
 
 Ejecuta `/reload-plugins` (o reinicia Claude Code) para cargarlo. Las
 actualizaciones no son automáticas en este marketplace. Para actualizar,
-ejecuta `/plugin marketplace update cowork-sync` y después
-`claude plugin update cowork-sync@cowork-sync`. Para quitar el plugin, ejecuta
-`claude plugin uninstall cowork-sync@cowork-sync`.
+ejecuta `/plugin marketplace update commonhold` y después
+`claude plugin update commonhold@commonhold`. Para quitar el plugin, ejecuta
+`claude plugin uninstall commonhold@commonhold`.
 
 ## Uso
 
 Abre Claude Code en tu clone y escribe los comandos de abajo. Claude Code
-nombra el comando del plugin `/cowork-sync:cowork`; escribe ese nombre
+nombra el comando del plugin `/commonhold:cowork`; escribe ese nombre
 completo. Los mismos verbos también se ejecutan en una terminal, como
-`node "<plugin folder>/dist/cli.js" <verb>`; `/cowork-sync:cowork view`
+`node "<plugin folder>/dist/cli.js" <verb>`; `/commonhold:cowork view`
 imprime esa ruta.
 
 | Comando | Qué hace |
 | :- | :- |
-| `/cowork-sync:cowork start [--branch <b>]` | Inicia la sincronización de este repositorio, en la rama actual. El primer PC crea el tablero compartido en el remoto; los siguientes se unen a él. El daemon sigue ejecutándose en segundo plano. |
-| `/cowork-sync:cowork status` | Imprime un resumen breve: el estado (`ok`, `degraded`, `offline`, `frozen`, `down`, etc.), la rama y lo que aún está pendiente de publicar o aplicar. |
-| `/cowork-sync:cowork view` | Imprime el comando que abre el visor de solo lectura. El visor solo se abre desde una terminal: ejecuta ese comando allí y se abrirá en tu navegador. Si tu compilación aún no tiene el proceso del visor, lo rechaza con `RF_VIZ_START_FAILED` (véase [CHANGELOG.md](CHANGELOG.md)). |
-| `/cowork-sync:cowork stop` | Detiene el daemon de forma limpia. Tus archivos se quedan como están. |
-| `/cowork-sync:cowork help` | Lista los comandos. |
+| `/commonhold:cowork start [--branch <b>]` | Inicia la sincronización de este repositorio, en la rama actual. El primer PC crea el tablero compartido en el remoto; los siguientes se unen a él. El daemon sigue ejecutándose en segundo plano. |
+| `/commonhold:cowork status` | Imprime un resumen breve: el estado (`ok`, `degraded`, `offline`, `frozen`, `down`, etc.), la rama y lo que aún está pendiente de publicar o aplicar. |
+| `/commonhold:cowork view` | Imprime el comando que abre el visor de solo lectura. El visor solo se abre desde una terminal: ejecuta ese comando allí y se abrirá en tu navegador. Si tu compilación aún no tiene el proceso del visor, lo rechaza con `RF_VIZ_START_FAILED` (véase [CHANGELOG.md](CHANGELOG.md)). |
+| `/commonhold:cowork stop` | Detiene el daemon de forma limpia. Tus archivos se quedan como están. |
+| `/commonhold:cowork help` | Lista los comandos. |
 
 Cuando un comando se rechaza, imprime el motivo con un código y una línea
 `next:` con el comando que debes ejecutar. Cuando es el propio daemon el que se

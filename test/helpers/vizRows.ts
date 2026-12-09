@@ -84,6 +84,20 @@ function opDefaults(type: string, id: string, f: Record<string, Json | undefined
     case 'save':
       Object.assign(base, { save_commit: OID, saved_live: OID, chain_base: OID, released_claim_ids: [] });
       break;
+    // Plan 4's claim and release op schemas (ops.ts claimOp/releaseOp, R4-25): a well-formed op, held by the writer's
+    // human (cs `<peer>/human/1`, seat S1), so that without claim inputs it reaches the fold's 'unfolded' verdict.
+    case 'claim': {
+      const peer = id.split('/')[0]!;
+      Object.assign(base, {
+        anchor: OID, base_blob: OID, ranges: [[1, 1]], tombstones: [], granularity: 'file',
+        label: { kind: '', qualname: '', simple: '', type: '', disc: '' }, regionSpec: 'rs-1', cs_id: `${peer}/human/1`,
+        holder: { peer, seat: seatIdOf('S1'), agent: 'main' },
+      });
+      break;
+    }
+    case 'release':
+      Object.assign(base, { claim_ids: [], reason: 'explicit' });
+      break;
     default:
       break;
   }

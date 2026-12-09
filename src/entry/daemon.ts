@@ -18,7 +18,7 @@ process.stderr.on('error', () => undefined);
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) {
-  process.stdout.write(`cowork-sync daemon ${PLUGIN_VERSION}\n`);
+  process.stdout.write(`commonhold daemon ${PLUGIN_VERSION}\n`);
 } else if (argv.length === 0) {
   process.stderr.write(`${DAEMON_USAGE}\n`);
 } else {

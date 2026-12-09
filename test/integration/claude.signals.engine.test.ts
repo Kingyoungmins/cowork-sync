@@ -16,6 +16,7 @@ import type { Engine } from '../../src/engine/loop.js';
 import type { CsSignal } from '../../src/holds/signals.js';
 import type { FaultOp } from '../sim/faultfs.js';
 import { nullLog, type Log } from '../../src/ports/log.js';
+import { join } from 'node:path';
 
 const SOCKET = 'c1c0-signals';
 
@@ -68,6 +69,45 @@ test('a prompt opens nothing, the awaited pump effect is in the table once send 
       await settle(100);
     }
     assert.equal(closed, 'closed');
+  });
+});
+
+test('new-file fix round 2: a turn that only creates a new file: the pending Post is no edit checkpoint, its effect puts the file in the seat CS, the next tick admits it (LIVE) and the Stop closes the CS with it', async () => {
+  // What the pending state costs (review of fe5b808a, item 2): the edit checkpoint of that Post (06 §3.8.4 trigger (a)); the file still
+  // reaches the seat's CS through the Post's effect and is published with it at the turn-end close (glossary §27.1: "besides turn end").
+  await withHarness(async (h) => {
+    await h.engines.startAll();
+    const peer = h.engines.peers[0]!;
+    const seat = h.fakeSeat(0, { socketValue: `${SOCKET}-newfile` });
+    await seat.hello();
+    await settle(100);
+    const seatId = seat.seatId()!;
+    const dctx = h.daemons[0]!.ctx;
+    const triggers: string[] = [];
+    const cps = dctx.checkpoints as unknown as { onTrigger: (t: { paths: readonly string[] }, b: number) => Promise<unknown> };
+    const orig = cps.onTrigger.bind(cps);
+    cps.onTrigger = async (t, b) => { triggers.push(...t.paths); return orig(t, b); };
+    await h.engines.rounds(2);                                       // status.json is fresh: a gating hook reaches the daemon
+    await seat.hook('SessionStart', { source: 'startup', session_id: 'a1' });
+    await seat.hook('UserPromptSubmit', { prompt: 'make a file', prompt_id: 'p1', session_id: 'a1' });
+    const abs = join(peer.deps.paths.workTree, 'src', 'born.ts');
+    const input = { file_path: abs, content: 'export const b = 1;\n' };
+    const pre = await seat.hook('PreToolUse', { prompt_id: 'p1', session_id: 'a1', tool_name: 'Write', tool_use_id: 'tu-born', tool_input: input });
+    assert.equal(pre.exit, 0, `the Write of a new file is allowed (${pre.stderr})`);
+    assert.equal(dctx.engine.scopeOf('src/born.ts').pending, true, 'pending before a tick');
+    await writeWork(peer, 'src/born.ts', input.content);
+    await seat.hook('PostToolUse', { prompt_id: 'p1', session_id: 'a1', tool_name: 'Write', tool_use_id: 'tu-born', tool_input: input, tool_response: { filePath: abs } });
+    await settle(100);
+    assert.deepEqual(triggers, [], 'the pending Post is no edit checkpoint');
+    const core = peer.core;
+    await until(() => core.cs.table().cs.some((r) => r.seat === seatId && r.paths.includes('src/born.ts')), 'the effect puts the file in the seat CS');
+    await h.engines.rounds(2);
+    assert.equal(dctx.engine.scopeOf('src/born.ts').cls, 'LIVE', 'a tick admitted it: its next edit is LIVE (claims, checkpoints)');
+    await seat.hook('Stop', { prompt_id: 'p1', session_id: 'a1' });
+    await until(() => core.cs.table().cs.some((r) => r.seat === seatId && r.state === 'closed' && r.paths.includes('src/born.ts'))
+      || !core.cs.table().cs.some((r) => r.seat === seatId && r.state === 'open'), 'the Stop closes the seat CS with the file');
+    const row = core.cs.table().cs.find((r) => r.seat === seatId);
+    assert.ok(row === undefined || (row.state !== 'open' && row.paths.includes('src/born.ts')), JSON.stringify(row));
   });
 });
 

@@ -28,7 +28,7 @@ export function endpointName(key: Buffer, endpointRoot: string, platform: NodeJS
 }
 
 /**
- * The first of `$XDG_RUNTIME_DIR/cowork-sync` (XDG_RUNTIME_DIR set, non-empty and absolute) and `/tmp/cws-<uid>` whose full socket path
+ * The first of `$XDG_RUNTIME_DIR/commonhold` (XDG_RUNTIME_DIR set, non-empty and absolute) and `/tmp/cws-<uid>` whose full socket path
  * `<dir>/<sockName>` is ≤ 100 UTF-8 bytes. Only the final component is created (mkdirp(dir, 0o700), and only when its parent exists as a
  * directory — a candidate whose parent is missing is skipped); then lstat must show a directory (not a symlink), owned by uid, permission
  * bits exactly 0o700 (a setgid bit inherited from the parent is not a permission).
@@ -40,7 +40,7 @@ Promise<{ ok: true; dir: string } | { ok: false; code: 'SEC_REFUSE_SOCKET_PATH' 
   const refuse = { ok: false, code: 'SEC_REFUSE_SOCKET_PATH' } as const;
   const xdg = env['XDG_RUNTIME_DIR'];
   const candidates: Array<[parent: string, dir: string]> = [];
-  if (xdg !== undefined && xdg !== '' && xdg.startsWith('/')) candidates.push([xdg, posix.join(xdg, 'cowork-sync')]);
+  if (xdg !== undefined && xdg !== '' && xdg.startsWith('/')) candidates.push([xdg, posix.join(xdg, 'commonhold')]);
   candidates.push(['/tmp', `/tmp/cws-${uid}`]);
 
   for (const [parent, dir] of candidates) {

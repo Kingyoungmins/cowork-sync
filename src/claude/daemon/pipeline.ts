@@ -50,6 +50,28 @@ export async function runStep(id: StepId, r: HookRequest, d: ReplyDraft, ctx: Da
   if (before !== null && d.deny !== before) d.deny = before;
 }
 
+/** The A5-6 step loop of one hook (server.ts's processHook): STEP_ORDER without `seat.register` (the routing), stopping at d.done, then
+ *  `reply` (the draft's write). Task 10 fix round 1 (item 10): the work queued on r.afterReply (the gate's pre-image settle) runs after it
+ *  in order, and also when a later step or the reply throws (the caller then fails closed); each entry's own failure is swallowed here,
+ *  as each logs its own (gate.ts afterReply). */
+export async function runHookSteps(r: HookRequest, d: ReplyDraft, ctx: DaemonCtx, reply: () => void): Promise<void> {
+  try {
+    for (const id of STEP_ORDER[r.frame.event]) {
+      if (id === 'seat.register') continue;
+      await runStep(id, r, d, ctx);
+      if (d.done) break;
+    }
+    reply();
+  } finally {
+    const queue = r.afterReply ?? [];
+    void (async () => {
+      for (const fn of queue) {
+        try { await fn(); } catch { /* logged by the entry itself */ }
+      }
+    })();
+  }
+}
+
 /** A5-7 daemon tickers: ClaudeDaemon runs every registered ticker in TICK_ORDER once per second (Δmono, the Scheduler
  *  port; one run at a time; a throwing ticker is logged as DAEMON_INTERNAL_ERROR and the run goes on, R-F2-14). The
  *  composition (claudeDaemon.ts) registers `seats` (SeatRegistry.tick: pairing windows, the 5 s pid checks, heartbeat
@@ -57,9 +79,9 @@ export async function runStep(id: StepId, r: HookRequest, d: ReplyDraft, ctx: Da
  *  seat-hour boundary — before `ring`, which then sees the cleared flag in the same run), `leases` (Task 8's backstops)
  *  and `engineView` (EngineView.observe, A5-8); the concern modules register theirs at module load (turns, idle, ring),
  *  as with registerStep. */
-export type TickerId = 'seats' | 'turns' | 'idle' | 'meter' | 'ring' | 'leases' | 'health' | 'liveness' | 'engineView';
+export type TickerId = 'seats' | 'turns' | 'idle' | 'meter' | 'ring' | 'leases' | 'health' | 'liveness' | 'engineView' | 'shadows';
 
-export const TICK_ORDER: readonly TickerId[] = Object.freeze(['seats', 'turns', 'idle', 'meter', 'ring', 'leases', 'health', 'liveness', 'engineView'] as const);
+export const TICK_ORDER: readonly TickerId[] = Object.freeze(['seats', 'turns', 'idle', 'meter', 'ring', 'leases', 'health', 'liveness', 'engineView', 'shadows'] as const);
 
 type Ticker = (ctx: DaemonCtx) => Promise<void> | void;
 

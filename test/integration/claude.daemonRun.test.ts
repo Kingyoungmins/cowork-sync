@@ -37,6 +37,7 @@ import { makeTempRoot, testRunner } from '../helpers/tmp.js';
 import { shortRead } from '../../src/claude/daemon/hookRead.js';
 import { ABSENT } from '../../src/git/oid.js';
 import type { StatusJson } from '../../src/engine/status.js';
+import { LEASE_EXIT_MS } from '../../src/ports/lease.js';
 
 const runner = testRunner();
 const codec: FrameCodec = { reader: () => new LineReader(), encode: encodeFrame, validate: (d, v) => validateFrame('session', d, v) };
@@ -353,8 +354,9 @@ test('the endpoint is reachable from a differently-spelled repo path, and a clie
       assert.equal(mk.status, 0, `mklink /J: ${mk.out}`);
       spellings.push(['junction', link]);
     } else {
-      const link = join(dirname(dirname(c.dir)), 'symlinked parent');
-      symlinkSync(dirname(c.dir), link, 'dir');
+      const parent = dirname(c.dir);
+      const link = join(dirname(parent), 'symlinked parent');
+      symlinkSync(parent, link, 'dir');
       spellings.push(['symlinked parent', join(link, basename(c.dir))]);
     }
     const nfd = c.dir.normalize('NFD');
@@ -647,6 +649,205 @@ test('the production hook-read hashes use the engine\'s attribute tree and requi
   } finally {
     for (const cb of stops) cb();
     if (run !== null) await Promise.race([run.done.catch(() => undefined), delay(60_000)]);
+    await f.cleanup();
+  }
+});
+
+// Plan 5 Task 9 (R5-18, Q-15, X-2.8): the live-marker stopgap of `daemon.js run --data-dir` — written once startDispatch
+// returned started (with the main worktree's canonical root), removed only by the human's stop (SIGTERM / cowork stop);
+// without --data-dir no marker is ever written. (The IDLE_NO_SESSION and version drains keep it: claude.lifetime.test.ts
+// pins the idle exit at engine level; run.ts removes it on the 'stop' kind only.)
+test('daemon.js run --data-dir writes the live marker after startDispatch and removes it only at a SIGTERM stop', { timeout: 590_000 }, async () => {
+  const f = await remoteWithClones('daemonrun-live', 2);
+  const stops: Array<() => void> = [];
+  try {
+    const c = f.clones[0]!;
+    const r = await withRepo(c);
+    const marker = join(r.coworkDir, 'live');
+    const expected = readFileSync(marker);                       // setupLiveRepo's canonical form; the run must write it itself
+    rmSync(marker);
+    const io: DaemonIo = { out: () => undefined, err: () => undefined, onStop: (cb) => stops.push(cb) };
+    const run = startIpc(args(c.dir, { dataDir: r.dataDir, pluginRoot: r.pluginRoot, spawned: true }), io);
+    await waitOk('ok', c.dir, run.ended);
+    await waitFor('the live marker', () => existsSync(marker), 30_000, run.ended);
+    assert.deepEqual(readFileSync(marker), expected, 'the canonical root of the main worktree');
+    for (const cb of stops) cb();                                  // the SIGTERM stop: expectRemoval(true), drain, marker removed
+    assert.equal(await run.done, 0);
+    assert.equal(existsSync(marker), false, 'removed at the stop, nothing restored');
+    // Without --data-dir: no marker, ever.
+    const d = f.clones[1]!;
+    const stops2: Array<() => void> = [];
+    const io2: DaemonIo = { out: () => undefined, err: () => undefined, onStop: (cb) => stops2.push(cb) };
+    const plain = startIpc(args(d.dir), io2);
+    await waitOk('ok', d.dir, plain.ended);
+    assert.equal(existsSync(join(d.dir, '.git', 'cowork', 'live')), false);
+    for (const cb of stops2) cb();
+    assert.equal(await plain.done, 0);
+    assert.equal(existsSync(join(d.dir, '.git', 'cowork', 'live')), false);
+  } finally {
+    for (const cb of stops) cb();
+    await f.cleanup();
+  }
+});
+
+// Plan 5 Task 9 review fix 3 (R5-18, glossary §6; plan Notes): the drains that are no stop keep the live marker — the
+// next hook must respawn the daemon. Both through run.ts's runCommand: the version drain (serve_then_drain, a newer
+// caller's hook) and the IDLE_NO_SESSION drain (the lease view shifts idleMs past LEASE_EXIT_MS: no 10-min wait).
+test('the version drain (serve_then_drain) and the IDLE_NO_SESSION drain of daemon.js run keep the live marker', { timeout: 590_000 }, async () => {
+  const f = await remoteWithClones('daemonrun-keep', 2);
+  const stops: Array<() => void> = [];
+  try {
+    // The version drain.
+    const c = f.clones[0]!;
+    const r = await withRepo(c);
+    const marker = join(r.coworkDir, 'live');
+    const expected = readFileSync(marker);
+    rmSync(marker);
+    const io: DaemonIo = { out: () => undefined, err: () => undefined, onStop: (cb) => stops.push(cb) };
+    const run = startIpc(args(c.dir, { dataDir: r.dataDir, pluginRoot: r.pluginRoot, spawned: true }), io);
+    await waitFor('the live marker', () => existsSync(marker), 180_000, run.ended);
+    await waitOk('ok', c.dir, run.ended);
+    const e2 = await endpointOf(r.key, join(c.dir, '.git'));
+    const sc = (await clientHandshake(await realIpc.connect(e2, 2_000), r.key, e2, realRandom, 3_000, codec)) as unknown as ClientConn;
+    const frames = await hookOnce(sc, sessionStartHook(c.dir, { pluginVersion: '9.9.9' }), 120_000);
+    assert.ok(frames.some((fr) => fr.t === 'reply'), `the newer caller's hook is served: ${JSON.stringify(frames)}`);
+    sc.close();
+    assert.equal(await Promise.race([run.done, delay(180_000).then(() => null as number | null)]), 0, 'the version drain ends the run');
+    assert.equal((await statusIn(c.dir))?.state, 'down');
+    assert.deepEqual(existsSync(marker) ? readFileSync(marker) : null, expected, 'the version drain keeps the live marker');
+
+    // The IDLE_NO_SESSION drain: the run ends by itself.
+    const d = f.clones[1]!;
+    const rd = await withRepo(d);
+    const markerD = join(rd.coworkDir, 'live');
+    const expectedD = readFileSync(markerD);
+    rmSync(markerD);
+    const ioD: DaemonIo = { out: () => undefined, err: () => undefined, onStop: (cb) => stops.push(cb) };
+    const idle = startIpc(args(d.dir, { dataDir: rd.dataDir, pluginRoot: rd.pluginRoot, spawned: true }), ioD,
+      { ...IN_TREE_DAEMON, leaseView: (l) => ({ idleMs: () => l.idleMs() + LEASE_EXIT_MS }) });
+    assert.equal(await Promise.race([idle.done, delay(240_000).then(() => null as number | null)]), 0, 'the idle drain ends the run');
+    const s = await statusIn(d.dir);
+    assert.deepEqual([s?.state, s?.message_code], ['down', 'IDLE_NO_SESSION']);
+    assert.deepEqual(existsSync(markerD) ? readFileSync(markerD) : null, expectedD, 'the IDLE_NO_SESSION drain keeps the live marker');
+  } finally {
+    for (const cb of stops) cb();
+    await f.cleanup();
+  }
+});
+
+// Plan 5 Task 9 review minor: a live-marker write that fails is logged and retried (here at the next Liveness tick; a
+// respawn's attach retries too) — the run neither crashes nor counts the marker as written.
+test('a failed live-marker write is logged and retried: the marker appears at a later check and the stop removes it', { timeout: 590_000 }, async () => {
+  const f = await remoteWithClones('daemonrun-marker-retry', 1);
+  const stops: Array<() => void> = [];
+  try {
+    const c = f.clones[0]!;
+    const r = await withRepo(c);
+    const marker = join(r.coworkDir, 'live');
+    rmSync(marker);
+    let writes = 0;
+    const markerWrite = async (p: string, b: Buffer): Promise<void> => {
+      writes += 1;
+      if (writes === 1) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      writeFileSync(p, b);
+    };
+    const io: DaemonIo = { out: () => undefined, err: () => undefined, onStop: (cb) => stops.push(cb) };
+    const run = startIpc(args(c.dir, { dataDir: r.dataDir, pluginRoot: r.pluginRoot, spawned: true }), io,
+      { ...IN_TREE_DAEMON, liveness: { checkMs: 500, markerWrite } });
+    await waitFor('the live marker after the retry', () => existsSync(marker), 180_000, run.ended);
+    assert.ok(writes >= 2, `retried: ${writes} writes`);
+    for (const cb of stops) cb();
+    assert.equal(await run.done, 0);
+    assert.equal(existsSync(marker), false, 'the stop removes the marker it wrote');
+    const errs = jsonl(join(r.coworkDir, 'log', 'daemon-0.jsonl')).filter((l) => l.code === 'DAEMON_INTERNAL_ERROR' && l.params['where'] === 'live_marker.write');
+    assert.equal(errs.length, 1);
+    assert.equal(jsonl(join(r.coworkDir, 'log', 'daemon-0.jsonl')).filter((l) => l.code === 'DAEMON_RESPAWN').length, 0, 'no engine crash');
+  } finally {
+    for (const cb of stops) cb();
+    await f.cleanup();
+  }
+});
+
+// Plan 5 Task 9 (R5-19, CCI-51): a spawned run is silent on both streams — a normal run and a reuse.
+test('--spawned writes nothing to stdout or stderr', { timeout: 590_000 }, async () => {
+  const f = await remoteWithClones('daemonrun-silent', 1);
+  const stops: Array<() => void> = [];
+  try {
+    const c = f.clones[0]!;
+    const r = await withRepo(c);
+    const lines: string[] = [];
+    const io: DaemonIo = { out: (l) => lines.push(`out:${l}`), err: (l) => lines.push(`err:${l}`), onStop: (cb) => stops.push(cb) };
+    const run = startIpc(args(c.dir, { dataDir: r.dataDir, pluginRoot: r.pluginRoot, spawned: true }), io);
+    await waitOk('ok', c.dir, run.ended);
+    const reuse: string[] = [];
+    assert.equal(await runDaemon(args(c.dir, { dataDir: r.dataDir, pluginRoot: r.pluginRoot, spawned: true }), daemonEnv(), ioOf(reuse), IN_TREE_DAEMON), 0);
+    for (const cb of stops) cb();
+    assert.equal(await run.done, 0);
+    assert.deepEqual([lines, reuse], [[], []], 'zero bytes on both streams; logs only');
+  } finally {
+    for (const cb of stops) cb();
+    await f.cleanup();
+  }
+});
+
+// Plan 5 Task 9 (CCI-51, R2-I2; 06 test 43 died-with-host part): a spawned daemon whose predecessor's log and status.json
+// show a heartbeat ≤ 5 s after its last SessionEnd (no hook after it) writes DAEMON_DIED_WITH_HOST once at start; 60 s → none.
+test('killed ≤ 5 s after SessionEnd → DAEMON_DIED_WITH_HOST at the next spawn; a crash 60 s later → none', { timeout: 590_000 }, async () => {
+  for (const [hb, want] of [[104_999, 1], [160_000, 0]] as const) {
+    const f = await remoteWithClones(`daemonrun-died-${want}`, 1);
+    const stops: Array<() => void> = [];
+    try {
+      const c = f.clones[0]!;
+      const r = await withRepo(c);
+      mkdirSync(join(r.coworkDir, 'log'), { recursive: true });
+      const logFile = join(r.coworkDir, 'log', 'daemon-0.jsonl');
+      writeFileSync(logFile, [
+        JSON.stringify({ t: 1, level: 'info', code: 'DAEMON_START', params: { cmd: 'run', pid: 1, git: '2.50.0' } }),
+        JSON.stringify({ t: 2, level: 'info', code: 'SESSION_END', params: { seat: 'a'.repeat(32), mono: 100_000 } }),
+      ].join('\n') + '\n');
+      writeFileSync(join(r.coworkDir, 'status.json'), JSON.stringify({ v: 1, state: 'ok', heartbeat_mono_ms: hb }));
+      // The planted status.json already says ok: the run's own attach is seen by the live marker it writes (removed here
+      // first), and the start-time announce follows it within the same attach.
+      const marker = join(r.coworkDir, 'live');
+      rmSync(marker);
+      const io: DaemonIo = { out: () => undefined, err: () => undefined, onStop: (cb) => stops.push(cb) };
+      const run = startIpc(args(c.dir, { dataDir: r.dataDir, pluginRoot: r.pluginRoot, spawned: true }), io);
+      await waitFor('the live marker', () => existsSync(marker), 180_000, run.ended);
+      await waitFor('the run\'s own status write', async () => (await statusIn(c.dir))?.heartbeat_mono_ms !== hb, 60_000, run.ended);
+      for (const cb of stops) cb();
+      assert.equal(await run.done, 0);
+      // Read after the exit: the daemon log is a buffered file log, flushed at the end of the run at the latest.
+      assert.equal(jsonl(logFile).filter((l) => l.code === 'DAEMON_DIED_WITH_HOST').length, want, `heartbeat ${hb}`);
+    } finally {
+      for (const cb of stops) cb();
+      await f.cleanup();
+    }
+  }
+});
+
+// Plan 5 Task 9 (LIF-36, CCI-53; 09 test 23 process half): the plugin disabled → the next check runs the removal shutdown
+// (the live marker removed first, DAEMON_REMOVED logged) and the run exits 0.
+test('the plugin disabled during a run: the removal shutdown removes the live marker, logs DAEMON_REMOVED and the run exits', { timeout: 590_000 }, async () => {
+  const f = await remoteWithClones('daemonrun-removal', 1);
+  const stops: Array<() => void> = [];
+  try {
+    const c = f.clones[0]!;
+    const r = await withRepo(c);
+    const marker = join(r.coworkDir, 'live');
+    let enabled = true;
+    const io: DaemonIo = { out: () => undefined, err: () => undefined, onStop: (cb) => stops.push(cb) };
+    const run = startIpc(args(c.dir, { dataDir: r.dataDir, pluginRoot: r.pluginRoot, spawned: true }), io,
+      { ...IN_TREE_DAEMON, liveness: { pluginEnabled: async () => enabled, checkMs: 500 } });
+    await waitOk('ok', c.dir, run.ended);
+    await waitFor('the live marker', () => existsSync(marker), 30_000, run.ended);
+    enabled = false;
+    assert.equal(await Promise.race([run.done, delay(120_000).then(() => -1)]), 0, 'the run exits after the removal');
+    assert.equal(existsSync(marker), false);
+    // One DAEMON_REMOVED log line and one NT_PLUGIN_REMOVED notification (logNotifier writes it to the daemon log with its cls).
+    const removed = jsonl(join(r.coworkDir, 'log', 'daemon-0.jsonl')).filter((l) => l.code === 'DAEMON_REMOVED');
+    assert.deepEqual(removed.map((l) => l.params['cls'] ?? null), [null, 'NT_PLUGIN_REMOVED']);
+  } finally {
+    for (const cb of stops) cb();
     await f.cleanup();
   }
 });

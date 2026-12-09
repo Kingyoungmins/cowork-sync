@@ -54,6 +54,11 @@ export interface NewRecord {
   companionOf?: string;          // a marker companion's parent (05 §3.4 item 3)
   copyOf?: string;               // Task 12b: HLD-64's copy-restore copy of the foreign record `copyOf` (local.json `copies` until its RESTORE completes)
   settleCopyOf?: string;         // final review r2 A-2: the restart's safety copy of record `settleCopyOf`'s interrupted whole park (local.json `settleCopies`)
+  /** Plan 5 Task 11 (additive, R5-02): the id a new record takes (a ULID minted by the caller: the K1 SHADOW's hold_id is the id its deny
+   *  pre-record minted, so the reply's {rid} is final before conversion); a taken id refuses. Ignored when the birth attaches (HLD-07). */
+  id?: string;
+  /** Plan 5 Task 11 (additive, A11-4): further Table 3 guards of the birth, after `guard` (the K1 shadow's [claim:<id>, filter-failure]). */
+  guards?: readonly string[];
 }
 // Plan 2 record shapes: conflict = PATCH CONFLICTED (ON_DISK on the publish side until the apply writes TIP, then OFF_DISK; R-02);
 // restart = PATCH ACTIVE ON_DISK; phantom, host-reject, join = PIN ACTIVE ON_DISK; eol-bom = PATCH ACTIVE ON_DISK (whole path).
@@ -553,7 +558,7 @@ export class HoldRegistry {
       return { id: hit.target.id, created: false, attachedGuard: hit.attachedGuard, conflictedExisting: hit.conflictedExisting };
     }
 
-    const id = this.newId(snap);
+    const id = n.id === undefined ? this.newId(snap) : this.presetId(snap, n.id);
     const record = await this.draftRecord(snap, n, guard, paths, id);
     const local = n.companionOf === undefined && n.copyOf === undefined && n.settleCopyOf === undefined ? snap.local : editLocal(snap.local, (m) => {
       if (n.companionOf !== undefined) m.companions[id] = n.companionOf;
@@ -718,11 +723,18 @@ export class HoldRegistry {
       id, rev: 1, owner: peer,
       kind: n.kind, residence: n.residence, state: n.state, offer: n.offer ?? 'none',
       declines: 0, displaced_by: n.displaced_by,
-      paths, blobs: n.blobs, guards: guard === null ? [] : [guard],
+      paths, blobs: n.blobs, guards: [...(guard === null ? [] : [guard]), ...(n.guards ?? []).map(makeGuard)],
       origin: n.origin, cs_ids: [...n.cs_ids], peer_authors: [...(n.peer_authors ?? [])], local_only: false,
       age_anchor: { since_rev: 1, anchor_wall_ms: Math.floor(clock.wallMs()), mono_accum_ms: 0 }, proto: 1,
     };
     return { ...r, local_only: await this.localOnlyOf(snap, r, n.companionOf !== undefined) };
+  }
+
+  /** NewRecord.id (Plan 5 Task 11): a caller-minted ULID that no record has. */
+  private presetId(snap: Snapshot, id: string): string {
+    if (!validId('ulid', id)) throw new TypeError(`hold: id ${JSON.stringify(id)} is not a ULID`);
+    if (snap.records.has(id)) throw new Error(`hold: ULID ${id} is already a record id`);
+    return id;
   }
 
   private newId(snap: Snapshot, taken: ReadonlySet<string> = new Set()): string {

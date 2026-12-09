@@ -11,30 +11,30 @@ export const EN_VIZ_CLI: Catalog = {
   UI_VIZ_OPEN_FAILED: { text: 'Could not open a browser from here. To open the read-only viewer, run in a terminal: {cmd}', params: { cmd: 'cmd' } },
   UI_VIZ_TERMINAL_ONLY: { text: 'The read-only viewer opens only from a terminal. Run there: {cmd}', params: { cmd: 'cmd' } },
   RF_VIZ_START_FAILED: {
-    text: 'cowork-sync: the viewer did not start (no ready report within 5 seconds, 15 on Windows, or its data folder failed the owner check) '
+    text: 'commonhold: the viewer did not start (no ready report within 5 seconds, 15 on Windows, or its data folder failed the owner check) '
       + '[RF_VIZ_START_FAILED]\nnext: /cowork doctor',
   },
-  RF_VIZ_BIND_FAILED: { text: 'cowork-sync: the viewer could not listen on 127.0.0.1 [RF_VIZ_BIND_FAILED]\nnext: /cowork doctor' },
+  RF_VIZ_BIND_FAILED: { text: 'commonhold: the viewer could not listen on 127.0.0.1 [RF_VIZ_BIND_FAILED]\nnext: /cowork doctor' },
   RF_VIZ_NO_ROOMS: {
-    text: 'cowork-sync: no room to show; pass --repo with the folder of a repository where cowork-sync runs, or --demo for demo data '
+    text: 'commonhold: no room to show; pass --repo with the folder of a repository where commonhold runs, or --demo for demo data '
       + '[RF_VIZ_NO_ROOMS]\nnext: /cowork start',
   },
   RF_VIZ_REPO_NOT_LIVE: {
-    text: 'cowork-sync: that folder is not a main worktree with a fetched cowork-sync board [RF_VIZ_REPO_NOT_LIVE]\nnext: /cowork start',
+    text: 'commonhold: that folder is not a main worktree with a fetched commonhold board [RF_VIZ_REPO_NOT_LIVE]\nnext: /cowork start',
   },
   RF_VIZ_DEMO_INVALID: {
-    text: 'cowork-sync: the demo file is not a valid cowork-viz-demo/1 log (first bad line: {n}) [RF_VIZ_DEMO_INVALID]\n'
+    text: 'commonhold: the demo file is not a valid cowork-viz-demo/1 log (first bad line: {n}) [RF_VIZ_DEMO_INVALID]\n'
       + 'next: (none: fix the demo file)',
     params: { n: 'n' },
   },
   RF_UNKNOWN_FLAG: {
-    text: 'cowork-sync: unknown flag; view takes --no-open and either --demo, --demo=FILE or --repo FOLDER (repeatable) [RF_UNKNOWN_FLAG]\n'
+    text: 'commonhold: unknown flag; view takes --no-open and either --demo, --demo=FILE or --repo FOLDER (repeatable) [RF_UNKNOWN_FLAG]\n'
       + 'next: (none: run view with only those flags)',
   },
   START_TOOL_VERSION: {
-    text: 'cowork-sync: git 2.43 or newer is needed, installed outside your repositories [START_TOOL_VERSION]\nnext: /cowork doctor',
+    text: 'commonhold: git 2.43 or newer is needed, installed outside your repositories [START_TOOL_VERSION]\nnext: /cowork doctor',
   },
   UI_INTERNAL_ERROR: {
-    text: 'cowork-sync: internal error; nothing was changed. To collect a report, run /cowork doctor --bundle with a folder outside this repository.',
+    text: 'commonhold: internal error; nothing was changed. To collect a report, run /cowork doctor --bundle with a folder outside this repository.',
   },
 };

@@ -43,9 +43,11 @@ function callSites(): Array<{ file: string; name: string }> {
 }
 
 test('the 14 Plan 2 crashpoint names are call sites in src/ and all appear in test/crashpoints.json', () => {
-  const sites = callSites();
+  // Contract change (Plan 5 Task 11, L-CRASHPOINTS): Plan 5 adds exactly one name, deny.prerecord (06 §3.6.6 step 3); its own cell is in
+  // test/unit/claude.shadow.crashpoint.test.ts. Every other call site is still one of Plan 2's 14.
+  const sites = callSites().filter((s) => s.name !== 'deny.prerecord');
   const names = [...new Set(sites.map((s) => s.name))].sort();
-  assert.deepEqual(names, [...PLAN2_CRASHPOINTS], 'the call sites in src/ are exactly the 14 Plan 2 names');
+  assert.deepEqual(names, [...PLAN2_CRASHPOINTS], 'the call sites in src/ are exactly the 14 Plan 2 names (plus Plan 5\'s deny.prerecord)');
   assert.equal(PLAN2_CRASHPOINTS.length, 14);
   // registry.cas: immediately before and after the holds CAS (two call sites, one name); every other name once.
   const count = (n: string): number => sites.filter((s) => s.name === n).length;

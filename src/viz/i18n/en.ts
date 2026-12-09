@@ -23,15 +23,15 @@ export const EN_VIZ: Catalog = {
   UI_VIZ_NOT_FOUND: { text: 'Nothing here.' },
   UI_VIZ_NO_ROOMS: { text: 'No rooms to show.' },
   UI_VIZ_ROOM_AMBIGUOUS: { text: 'This room matches more than one board on this PC, so it is not shown.' },
-  UI_VIZ_ROOM_DOWN: { text: 'cowork-sync is not running on this PC' },
+  UI_VIZ_ROOM_DOWN: { text: 'commonhold is not running on this PC' },
   UI_VIZ_ROOM_GONE: { text: 'This room is no longer on this PC.' },
   UI_VIZ_NO_BOARD: { text: 'Part of the shared history is missing on this PC; waiting for the next fetch.' },
   UI_VIZ_RECONNECTING: { text: 'Reconnecting\u{2026}' },
-  UI_VIZ_VERSION_SKEW: { text: 'cowork-sync on this PC is another version than the viewer.' },
-  UI_VIZ_NEWER_PROTOCOL: { text: 'This board was written by a newer cowork-sync; parts of it are not shown. Update cowork-sync.' },
+  UI_VIZ_VERSION_SKEW: { text: 'commonhold on this PC is another version than the viewer.' },
+  UI_VIZ_NEWER_PROTOCOL: { text: 'This board was written by a newer commonhold; parts of it are not shown. Update commonhold.' },
   UI_VIZ_CHECKPOINT_MISMATCH: { text: 'A board checkpoint does not match the history before it; the history as folded here is shown.' },
   UI_VIZ_INCIDENT_FROZEN: { text: 'The shared history was rewritten; this room stays at its last good scene.' },
-  UI_VIZ_STATUS_UNREADABLE: { text: 'The status of cowork-sync on this PC could not be read.' },
+  UI_VIZ_STATUS_UNREADABLE: { text: 'The status of commonhold on this PC could not be read.' },
   UI_VIZ_LAST_FETCH: { text: 'last fetch {n} min ago', params: { n: 'n' } },
   UI_VIZ_BOARD_FULL: { text: 'board full' },
   UI_VIZ_BOARD_NEAR_FULL: { text: 'board nearly full' },
@@ -39,7 +39,7 @@ export const EN_VIZ: Catalog = {
   UI_VIZ_DEMO_CAPTION_1: { text: 'A team room opens: one branch, shared live through git.' },
   UI_VIZ_DEMO_CAPTION_2: { text: 'Three people join, each from their own PC.' },
   UI_VIZ_DEMO_CAPTION_3: { text: 'Each change-set lands on the desks of its files; paper planes fly to the other files it touched.' },
-  UI_VIZ_DEMO_CAPTION_4: { text: 'A git command outside cowork-sync pauses one person; a busy host slows another down.' },
+  UI_VIZ_DEMO_CAPTION_4: { text: 'A git command outside commonhold pauses one person; a busy host slows another down.' },
   UI_VIZ_DEMO_CAPTION_5: { text: 'Someone who has not shared for a while leans back. Three people, three PCs, only git in between.' },
   UI_VIZ_CAUGHT_UP: { text: 'caught up' },
   UI_VIZ_NEW_PILL: { text: 'new' },
@@ -91,7 +91,7 @@ export const EN_VIZ: Catalog = {
   UI_VIZ_ICON_ACCEPTED: { text: 'accepted' },
   UI_VIZ_ICON_DECLINED: { text: 'declined' },
   UI_VIZ_ICON_LATER: { text: 'later' },
-  UI_VIZ_ICON_DAEMON: { text: 'answered by cowork-sync' },
+  UI_VIZ_ICON_DAEMON: { text: 'answered by commonhold' },
   UI_VIZ_ICON_WAKE: { text: 'woken up to work' },
 
   // Cards
@@ -117,7 +117,7 @@ export const EN_VIZ: Catalog = {
   UI_VIZ_CARD_NONRETRYABLE: { text: "The host refused pushes from {name}'s PC for a while; sharing has resumed", params: { name: 'name' } },
   UI_VIZ_CARD_BASE_MOVE: { text: 'The room now follows the saved branch' },
   UI_VIZ_CARD_BOARD_FULL: { text: 'The shared board is full' },
-  UI_VIZ_CARD_VERSION: { text: '{name} now runs another cowork-sync version', params: { name: 'name' } },
+  UI_VIZ_CARD_VERSION: { text: '{name} now runs another commonhold version', params: { name: 'name' } },
   UI_VIZ_CARD_RULES: { text: '{name} uses different rules from the team', params: { name: 'name' } },
   UI_VIZ_CARD_HEALTH: { text: '{name} reported a health notice', params: { name: 'name' } },
   UI_VIZ_CARD_PUBLISH: {
@@ -181,7 +181,7 @@ export const EN_VIZ: Catalog = {
   VIZ_EXIT_LIFETIME: { text: 'The viewer stopped after 24 hours.' },
   VIZ_EXIT_LAUNCH_UNUSED: { text: 'The viewer stopped: its link was not opened within 2 minutes.' },
   VIZ_EXIT_LAUNCH_REUSED: { text: 'The viewer stopped: its link was opened twice.' },
-  VIZ_EXIT_PLUGIN_REMOVED: { text: 'The viewer stopped: cowork-sync was removed or updated.' },
+  VIZ_EXIT_PLUGIN_REMOVED: { text: 'The viewer stopped: commonhold was removed or updated.' },
   VIZ_EXIT_SIGNAL: { text: 'The viewer stopped on a signal.' },
   VIZ_LOG_DROPPED: {
     text: 'The viewer log dropped {n} lines while it could not rotate.', ...COUNTED,
@@ -210,11 +210,11 @@ export const EN_VIZ: Catalog = {
   SEC_SECRET_REDACTED: { text: 'A value that looked like a secret was hidden.' },
   SEC_RECORD_INVALID: { text: 'A board record failed validation and was ignored.' },
   SEC_REFUSE_RUNTIME_INTEGRITY: {
-    text: 'cowork-sync: the installed viewer does not match its checksum [SEC_REFUSE_RUNTIME_INTEGRITY]\nnext: /cowork doctor',
+    text: 'commonhold: the installed viewer does not match its checksum [SEC_REFUSE_RUNTIME_INTEGRITY]\nnext: /cowork doctor',
   },
 
   // Reason codes a {reason} parameter nests (R-V43): FREEZE_REASON_CODES, HEALTH_REASON_CODES, PUBLISH_PAUSE_CODES
-  EPOCH: { text: 'a git command outside cowork-sync' },
+  EPOCH: { text: 'a git command outside commonhold' },
   MASS: { text: 'a very large change' },
   PAUSED: { text: 'paused by hand' },
   INCIDENT: { text: 'the shared history was rewritten' },
@@ -225,5 +225,5 @@ export const EN_VIZ: Catalog = {
   OFFLINE: { text: 'offline' },
   AUTH: { text: 'signing in to the host failed' },
   NONRETRYABLE: { text: 'the host refused a push' },
-  VERSION: { text: 'another cowork-sync version' },
+  VERSION: { text: 'another commonhold version' },
 };

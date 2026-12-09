@@ -37,7 +37,7 @@ async function clientRoot(root: string): Promise<void> {
   await put(root, 'test/crashpoints.json', '[]\n');
   await put(root, 'package.json', '{ "type": "module" }\n');
   await put(root, 'src/viz/client/tsconfig.json', read('src/viz/client/tsconfig.json'));
-  await put(root, 'src/viz/client/main.ts', `document.body.textContent = 'cowork-sync';\nexport {};\n`);
+  await put(root, 'src/viz/client/main.ts', `document.body.textContent = 'commonhold';\nexport {};\n`);
 }
 
 test('T-VIZ-lints: the main program excludes src/viz/client/** and npm run lint typechecks the client program with lib DOM', async () => {
@@ -66,7 +66,7 @@ test('T-VIZ-lints: the main program excludes src/viz/client/** and npm run lint 
     await put(main.root, 'tsconfig.json', read('tsconfig.json'));
     await put(main.root, 'package.json', read('package.json'));
     symlinkSync(path.join(REPO, 'node_modules'), path.join(main.root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
-    await put(main.root, 'src/viz/client/main.ts', `document.body.textContent = 'cowork-sync';\nexport {};\n`);
+    await put(main.root, 'src/viz/client/main.ts', `document.body.textContent = 'commonhold';\nexport {};\n`);
     await put(main.root, 'src/viz/server/ok.ts', `export const port = (): number => 0;\n`);
     const clean = runTsc(main.root);
     assert.equal(clean.code, 0, `${clean.stdout}\n${clean.stderr}`);

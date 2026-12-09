@@ -97,7 +97,7 @@ const PAYLOADS: Readonly<Record<string, readonly Check[]>> = {
   SessionStart: [obj({ event: str, source: lit('startup', 'resume', 'clear', 'compact', 'fork'), transcript_path: nullable(str), messaging_present: bool,
     static_policy_hits: arrOf(POLICY_HIT) })],
   UserPromptSubmit: [obj({ event: str, nonces: arrOf(NONCE) })],
-  UserPromptExpansion: [obj({ event: str, command_name: lit('cowork', 'cowork-sync:cowork'), verb: str, command_source: nullable(str), args_sha256: HEX64,
+  UserPromptExpansion: [obj({ event: str, command_name: lit('cowork', 'commonhold:cowork'), verb: str, command_source: nullable(str), args_sha256: HEX64,
     nonces: arrOf(NONCE), evidence: nullable(EVIDENCE) })],
   PreToolUse: [
     obj({ event: str, gating: lit('edit'), tool_name: EDIT_TOOL, tool_use_id: str, path: REPO_PATH, tool_input: EDIT_INPUT }),

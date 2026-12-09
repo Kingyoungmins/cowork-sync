@@ -1,11 +1,11 @@
-# Contributing to cowork-sync
+# Contributing to commonhold
 
-Thank you for helping. cowork-sync is a personal source-available project. It is not
+Thank you for helping. commonhold is a personal source-available project. It is not
 affiliated with, sponsored by or endorsed by any company or employer.
 
 ## Licence and CLA
 
-cowork-sync is released under the Functional Source License 1.1 with the
+commonhold is released under the Functional Source License 1.1 with the
 Apache License 2.0 as its future licence (see [LICENSE.md](LICENSE.md)): each
 version becomes available under Apache-2.0 two years after it is released.
 

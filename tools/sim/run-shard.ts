@@ -14,7 +14,7 @@
 // seed's partial artifacts are written the same way and their directory is sent back.
 //
 // Usage: tsx tools/sim/run-shard.ts --input <shard.json>   (a ShardInput, tools/sim/seedProtocol.ts)
-//        tsx tools/sim/run-shard.ts --profile edits|faults|holds|claims --seed S [--seed S]... [--peers 3] [--steps N] [--mutant <id>]...
+//        tsx tools/sim/run-shard.ts --profile edits|faults|holds|claims|seats --seed S [--seed S]... [--peers 3] [--steps N] [--mutant <id>]...
 //          [--seed-timeout-min T]   (Plan 3 Task 16: the same seeds without a file; --steps defaults to PROFILES[profile].steps)
 // Exit: 0 every seed was run (the parent judges the lines), 2 usage or internal error, 3 a seed timed out.
 // Test seams (never set in CI): COWORK_SIM_TEST_HANG_SEED=<seed> makes that seed hang at its step 2;
@@ -25,7 +25,8 @@ import { join } from 'node:path';
 import { PROFILES } from '../../test/sim/generators.js';
 import { runSim, type OpLogEntry, type Oracle, type SimContext } from '../../test/sim/harness.js';
 import { profileRun } from './profileRun.js';
-import { badSeedText, isMutantId, PROFILES_ALL, type Profile, type SeedLine, type SeedRef, type ShardInput } from './seedProtocol.js';
+import { closeClaudePeers } from '../../test/sim/claudePeer.js';
+import { badSeedText, isMutantId, PROFILES_RUNNABLE, type Profile, type SeedLine, type SeedRef, type ShardInput } from './seedProtocol.js';
 
 const KEPT = /; artifacts kept in (.+)$/s;
 const MAX_PEERS = 6;
@@ -44,7 +45,7 @@ function readInput(text: string): ShardInput {
   if (!Array.isArray(x.mutants) || !x.mutants.every((m) => typeof m === 'string' && isMutantId(m))) throw new UsageError('mutants: not R-29 switches');
   if (!Array.isArray(x.seeds) || x.seeds.length === 0) throw new UsageError('no seeds');
   for (const s of x.seeds as SeedRef[]) {
-    if (typeof s?.seed !== 'string' || badSeedText(s.seed) !== null || !(PROFILES_ALL as readonly unknown[]).includes(s.profile)) throw new UsageError(`bad seed entry ${JSON.stringify(s)}`);
+    if (typeof s?.seed !== 'string' || badSeedText(s.seed) !== null || !(PROFILES_RUNNABLE as readonly unknown[]).includes(s.profile)) throw new UsageError(`bad seed entry ${JSON.stringify(s)}`);
     if (s.steps !== undefined && !int(s.steps, 0, 1_000_000)) throw new UsageError(`bad steps in ${JSON.stringify(s)}`);
   }
   return x as ShardInput;
@@ -74,7 +75,7 @@ function flagsInput(argv: readonly string[]): ShardInput {
     };
     switch (flag) {
       case '--profile':
-        if (!(PROFILES_ALL as readonly string[]).includes(v)) throw new UsageError(`--profile is ${PROFILES_ALL.join(', ')}, got ${v}`);
+        if (!(PROFILES_RUNNABLE as readonly string[]).includes(v)) throw new UsageError(`--profile is ${PROFILES_RUNNABLE.join(', ')}, got ${v}`);
         profile = v as Profile;
         break;
       case '--seed': {
@@ -153,6 +154,8 @@ async function runSeed(s: SeedRef, a: ShardInput, started: number): Promise<Seed
     const message = e instanceof Error ? (e.stack ?? e.message) : String(e);
     const kept = KEPT.exec(e instanceof Error ? e.message : String(e))?.[1];
     return { ...head, ok: false, oracle: 'ERROR', message, ms: ms(), ...(kept !== undefined ? { artifacts: kept } : {}), ...opCounts(running.ctx?.opLog ?? []) };
+  } finally {
+    await closeClaudePeers();   // Plan 5 Task 17: the `seats` profile's in-process daemons close with their seed
   }
 }
 

@@ -10,7 +10,8 @@ const frozen = <T extends readonly string[]>(xs: T): T => Object.freeze(xs);
 /** R5-34, R5-41, R5-42, R5-60 (SE5-08): the codes Plan 5 introduces, flagged for registry entries; none is in the spec yet.
  *  Decision point 5-4 (PAUSED): the plan line 203 lists PAUSED among the health codes but codes.ts did not declare it —
  *  added here (not in NEW_CODES, whose members get registry entries) so CODE_OF's PAUSED mapping is in CCI_CODES. */
-export const NEW_CODES = frozen(['SEAT_FULL', 'SEAT_NO_MCP', 'SEAT_PULL_MODE', 'PEER_IDLE', 'RESTORE_NOT_ALLOWED', 'NOTE_SCAN_UNAVAILABLE', 'FLOW_PATH_INVALID'] as const);
+export const NEW_CODES = frozen(['SEAT_FULL', 'SEAT_NO_MCP', 'SEAT_PULL_MODE', 'PEER_IDLE', 'RESTORE_NOT_ALLOWED', 'NOTE_SCAN_UNAVAILABLE', 'FLOW_PATH_INVALID',
+  'CS_DONE'] as const);   // CS_DONE: Task 15's done ruling (src/claude/daemon/acting.ts DONE_CODE)
 
 /** Exactly the codes of 06 §3.14.4's table, §1.2's refusal table and 09 §3.11/§3.13's SEC_ codes (the test pins each name against the spec text), plus NEW_CODES,
  *  minus the five Plan 3 declares, which ROUTED_CODES lists (R-F2-4). */

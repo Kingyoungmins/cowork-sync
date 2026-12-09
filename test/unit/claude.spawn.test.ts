@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import type { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { copyRuntime, createSpawner, headBranch, spawnDaemon, type DaemonSpawner, type SpawnDeps } from '../../src/claude/client/spawn.js';
+import { copyRuntime, createSpawner, headBranch, migrateDataDir, spawnDaemon, type DaemonSpawner, type SpawnDeps } from '../../src/claude/client/spawn.js';
 import { TOKEN_ENV } from '../../src/claude/client/mcp/doorbell.js';
 import { buildDaemonEnv } from '../../src/git/env.js';
 import { realFs } from '../../src/ports/fs.js';
@@ -167,4 +167,72 @@ test('headBranch reads <gitdir>/HEAD as a file', async () => {
     assert.equal(await headBranch(gitdir, fs), want, JSON.stringify(content));
     assert.deepEqual(fs.calls, [`readFile ${join(gitdir, 'HEAD')}`], 'one readFile and nothing else (no git process)');
   }
+});
+
+test('migrateDataDir (the rename): a fresh commonhold-commonhold data directory takes user.json and repos.json from cowork-sync-cowork-sync once; the old directory stays', async () => {
+  const data = (label: string): string => join(tmp.root, 'migrate', label, 'plugins', 'data');
+  const seedOld = (d: string): void => {
+    mkdirSync(join(d, 'cowork-sync-cowork-sync', 'runtime', V), { recursive: true });
+    writeFileSync(join(d, 'cowork-sync-cowork-sync', 'user.json'), '{"language":"ko"}');
+    writeFileSync(join(d, 'cowork-sync-cowork-sync', 'repos.json'), '["/r/.git"]');
+    writeFileSync(join(d, 'cowork-sync-cowork-sync', 'ipc.key'), 'k');
+    writeFileSync(join(d, 'cowork-sync-cowork-sync', 'runtime', V, 'daemon.js'), 'old');
+  };
+  // The new directory missing: created with the two files; the key and the runtime copy are not carried (start makes a new key, SessionStart a new copy).
+  const a = data('missing');
+  seedOld(a);
+  const fresh = join(a, 'commonhold-commonhold');
+  assert.equal(await migrateDataDir(fresh, realFs), 'migrated');
+  assert.deepEqual(files(fresh), ['repos.json', 'user.json']);
+  assert.equal(readFileSync(join(fresh, 'user.json'), 'utf8'), '{"language":"ko"}');
+  assert.equal(readFileSync(join(fresh, 'repos.json'), 'utf8'), '["/r/.git"]');
+  assert.deepEqual(files(join(a, 'cowork-sync-cowork-sync')), ['ipc.key', 'repos.json', `runtime/${V}/daemon.js`, 'user.json'], 'the old directory is left alone');
+  assert.equal(await migrateDataDir(fresh, realFs), 'none', 'once: the new directory has its files');
+
+  // The new directory exists but is empty (the host created it): migrated as well.
+  const b = data('empty');
+  seedOld(b);
+  mkdirSync(join(b, 'commonhold-commonhold'), { recursive: true });
+  assert.equal(await migrateDataDir(join(b, 'commonhold-commonhold'), realFs), 'migrated');
+  assert.equal(readFileSync(join(b, 'commonhold-commonhold', 'user.json'), 'utf8'), '{"language":"ko"}');
+
+  // Fix round 1: each file is decided on its own. The new directory already has a user.json (its own, or one an earlier run copied before its
+  // repos.json copy failed): that user.json is never copied over, and the missing repos.json is still copied (a partial copy is repaired).
+  const c = data('kept');
+  seedOld(c);
+  mkdirSync(join(c, 'commonhold-commonhold'), { recursive: true });
+  writeFileSync(join(c, 'commonhold-commonhold', 'user.json'), '{"language":"en"}');
+  assert.equal(await migrateDataDir(join(c, 'commonhold-commonhold'), realFs), 'migrated');
+  assert.deepEqual(files(join(c, 'commonhold-commonhold')), ['repos.json', 'user.json']);
+  assert.equal(readFileSync(join(c, 'commonhold-commonhold', 'user.json'), 'utf8'), '{"language":"en"}', 'never overwritten');
+  assert.equal(readFileSync(join(c, 'commonhold-commonhold', 'repos.json'), 'utf8'), '["/r/.git"]');
+  assert.equal(await migrateDataDir(join(c, 'commonhold-commonhold'), realFs), 'none', 'both present: nothing to do');
+  // A partial copy repaired on the next run: the first run's repos.json write fails, the second copies only repos.json.
+  const p = data('partial');
+  seedOld(p);
+  const once = new FaultFs(realFs);
+  once.addRule({ op: 'writeFileExclusive', pathIncludes: 'repos.json', code: 'EPERM', times: 1 });
+  assert.equal(await migrateDataDir(join(p, 'commonhold-commonhold'), once), 'failed');
+  assert.deepEqual(files(join(p, 'commonhold-commonhold')), ['user.json'], 'the first run copied user.json only');
+  writeFileSync(join(p, 'commonhold-commonhold', 'user.json'), '{"language":"en"}');   // the user changes it meanwhile
+  assert.equal(await migrateDataDir(join(p, 'commonhold-commonhold'), realFs), 'migrated');
+  assert.deepEqual(files(join(p, 'commonhold-commonhold')), ['repos.json', 'user.json']);
+  assert.equal(readFileSync(join(p, 'commonhold-commonhold', 'user.json'), 'utf8'), '{"language":"en"}', 'never overwritten');
+  assert.deepEqual(files(join(p, 'cowork-sync-cowork-sync')), ['ipc.key', 'repos.json', `runtime/${V}/daemon.js`, 'user.json'], 'nothing deleted');
+
+  // No old directory, or a data directory of another name (a CLAUDE_PLUGIN_DATA the host chose otherwise): nothing happens.
+  const d = data('no-old');
+  assert.equal(await migrateDataDir(join(d, 'commonhold-commonhold'), realFs), 'none');
+  assert.ok(!existsSync(join(d, 'commonhold-commonhold')), 'nothing created');
+  const e = data('other');
+  seedOld(e);
+  assert.equal(await migrateDataDir(join(e, 'commonhold-test-market'), realFs), 'none');
+  assert.ok(!existsSync(join(e, 'commonhold-test-market')));
+
+  // A failing write: 'failed', never thrown.
+  const f = data('fail');
+  seedOld(f);
+  const faulty = new FaultFs(realFs);
+  faulty.addRule({ op: 'writeFileExclusive', pathIncludes: 'user.json', code: 'EPERM', times: 1 });
+  assert.equal(await migrateDataDir(join(f, 'commonhold-commonhold'), faulty), 'failed');
 });

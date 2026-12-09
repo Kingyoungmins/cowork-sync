@@ -41,7 +41,7 @@ test('hooks.json equals glossary §13 with the §25 F5 all-verb UserPromptExpans
   const doc = JSON.parse(text) as { hooks: Record<string, Array<{ matcher?: string; hooks: Array<Record<string, unknown>> }>> };
   assert.equal(canonicalJsonLine(doc as unknown as WireJson), canonicalJsonLine(expectedHooks()));
   // The rows themselves, independently of HOOK_REGISTRATIONS: §25 F5's matcher, three PreToolUse groups, exec form and the timeouts.
-  assert.deepEqual(doc.hooks.UserPromptExpansion?.map((g) => g.matcher), ['cowork|cowork-sync:cowork']);
+  assert.deepEqual(doc.hooks.UserPromptExpansion?.map((g) => g.matcher), ['cowork|commonhold:cowork|cowork-sync:cowork']);
   assert.deepEqual(doc.hooks.PreToolUse?.map((g) => g.matcher), ['^(Edit|Write|MultiEdit|NotebookEdit)$', '^(Bash|PowerShell|Monitor)$', '^(Agent|EnterWorktree)$']);
   for (const [event, groups] of Object.entries(doc.hooks)) {
     for (const g of groups) {
@@ -58,7 +58,7 @@ test('hooks.json equals glossary §13 with the §25 F5 all-verb UserPromptExpans
 
 test('plugin.json and .mcp.json are the 06 §3.2 documents', () => {
   const manifest = JSON.parse(assertUtf8Lf('plugin/.claude-plugin/plugin.json')) as Record<string, unknown>;
-  assert.equal(manifest.name, 'cowork-sync');
+  assert.equal(manifest.name, 'commonhold');
   // Plan 7 Task 19's "from then on" branch (X-71): main's v0.1.0-preview manifest already carries version and description.
   assert.equal(manifest.version, PLUGIN_VERSION);
   assert.equal(typeof manifest.description, 'string');

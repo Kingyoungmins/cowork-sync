@@ -108,7 +108,7 @@ test('daemon binary removed: every edit-class and shell PreToolUse exits 2 with 
     assert.deepEqual([agent.exit, agent.stdout, agent.stderr], [0, '', ''], 'Agent without isolation and without a definition passes');
     const wt = await runLoader('PreToolUse', preToolJson('EnterWorktree', r.dir), { dist: noDaemon, cwd: r.dir, env: r.env });
     assert.equal(wt.exit, 2);
-    assert.equal(wt.stderr, '[cowork-sync] WORKTREE_DENY');
+    assert.equal(wt.stderr, '[commonhold] WORKTREE_DENY');
     // The Agent call opens no connection, whether or not anything listens (A4-7).
     daemon = await fakeDaemon(r.endpoint as string, r.key as Buffer);
     const again = await runLoader('PreToolUse', preToolJson('Agent', r.dir, { input: { subagent_type: 'reviewer' } }), { dist: noDaemon, cwd: r.dir, env: r.env });

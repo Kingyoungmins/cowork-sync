@@ -143,7 +143,7 @@ const placeholdersOf = (s: string): string[] => [...s.matchAll(/\{([^{}]*)\}/g)]
 const SPEC_WORDING: Readonly<Record<string, string>> = {
   UI_VIZ_OPENED: 'Opened the read-only viewer in your browser. It stops 10 minutes after you close the tab.',
   UI_VIZ_DEMO_BANNER: 'Demo data \u2014 not your team',
-  UI_VIZ_ROOM_DOWN: 'cowork-sync is not running on this PC',
+  UI_VIZ_ROOM_DOWN: 'commonhold is not running on this PC',
   UI_VIZ_LAST_FETCH: 'last fetch {n} min ago',
   UI_VIZ_SEEN_AGO: 'seen {n} min ago',
   UI_VIZ_SEEN_BEFORE_OPEN: 'before this view opened',

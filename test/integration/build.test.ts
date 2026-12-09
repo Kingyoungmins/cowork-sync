@@ -93,7 +93,7 @@ test('build produces the seven dist entries, the Claude catalogs and dist/gramma
       const file = join(out, `${name}.js`);
       const v = spawnSync(process.execPath, [file, '--version'], { encoding: 'utf8' });
       assert.equal(v.status, 0, `${name}.js --version failed: ${v.stderr}`);
-      assert.equal(v.stdout, `cowork-sync ${name} ${PLUGIN_VERSION}\n`);
+      assert.equal(v.stdout, `commonhold ${name} ${PLUGIN_VERSION}\n`);
 
       const noop = spawnSync(process.execPath, [file], { encoding: 'utf8', input: '' });
       assert.equal(noop.status, 0, `${name}.js without arguments failed: ${noop.stderr}`);

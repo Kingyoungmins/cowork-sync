@@ -346,7 +346,7 @@ test('the region worker entry keeps the stub contract as a process', async () =>
   const entry = await testWorkerPath();
   const v = spawnSync(process.execPath, [entry, '--version'], { encoding: 'utf8', timeout: 60_000 });
   assert.equal(v.status, 0, v.stderr);
-  assert.equal(v.stdout, `cowork-sync worker ${PLUGIN_VERSION}\n`);
+  assert.equal(v.stdout, `commonhold worker ${PLUGIN_VERSION}\n`);
   const noop = spawnSync(process.execPath, [entry], { encoding: 'utf8', input: '', timeout: 60_000 });
   assert.equal(noop.status, 0, `the entry waited for messages or failed: ${noop.stderr}`);
   assert.equal(noop.stdout, '');

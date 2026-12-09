@@ -6,31 +6,31 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as fc from 'fast-check';
-import { claudeConfigDir, pluginDataDir, pluginIdOf, resolveDataDir } from '../../src/data/pluginDataDir.js';
+import { claudeConfigDir, pluginDataDir, pluginIdOf, pluginKeyOf, resolveDataDir } from '../../src/data/pluginDataDir.js';
 import * as vizDataDir from '../../src/viz/cli/dataDir.js';
 import { readUserJson } from '../../src/claude/wire/pluginData.js';
 import { loaderLang } from '../../src/claude/text/claudeText.js';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
-const POSIX_ROOT = '/home/me/.claude/plugins/cache/test-market/cowork-sync/0.6.0';
-const WIN_ROOT = 'C:\\Users\\Me\\.claude\\plugins\\cache\\test.market\\cowork-sync\\0.6.0';
+const POSIX_ROOT = '/home/me/.claude/plugins/cache/test-market/commonhold/0.6.0';
+const WIN_ROOT = 'C:\\Users\\Me\\.claude\\plugins\\cache\\test.market\\commonhold\\0.6.0';
 const DEFAULTS = { language: null, wakeTurnEdits: 'allow', wakeEnabled: true, wakeMaxPerSeatPerHour: 4, notificationsOs: true, sinceRecap: true,
   sinceClaudePointer: true, envPassthrough: [] };
 
 test('resolveDataDir: the variable when set and absolute, else the derived plugin id directory, never another location', () => {
   assert.equal(resolveDataDir({ CLAUDE_PLUGIN_DATA: '/d' }, '/home/me', 'linux'), '/d');
   assert.equal(resolveDataDir({ CLAUDE_PLUGIN_DATA: '/d', CLAUDE_PLUGIN_ROOT: '/not/a/plugin' }, '/home/me', 'linux'), '/d', 'the variable needs no plugin id');
-  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: POSIX_ROOT }, '/home/me', 'linux'), '/home/me/.claude/plugins/data/cowork-sync-test-market');
-  assert.equal(resolveDataDir({}, '/home/me', 'linux', POSIX_ROOT), '/home/me/.claude/plugins/data/cowork-sync-test-market', 'the fourth argument');
-  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: WIN_ROOT }, 'C:\\Users\\Me', 'win32'), 'C:\\Users\\Me\\.claude\\plugins\\data\\cowork-sync-test-market');
-  assert.equal(resolveDataDir({ claude_plugin_root: WIN_ROOT }, 'C:\\Users\\Me', 'win32'), 'C:\\Users\\Me\\.claude\\plugins\\data\\cowork-sync-test-market', 'any case on win32');
-  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: POSIX_ROOT, CLAUDE_CONFIG_DIR: '/cfg' }, '/home/me', 'linux'), '/cfg/plugins/data/cowork-sync-test-market');
-  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: POSIX_ROOT, CLAUDE_CONFIG_DIR: 'cfg' }, '/home/me', 'linux'), '/home/me/.claude/plugins/data/cowork-sync-test-market');
+  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: POSIX_ROOT }, '/home/me', 'linux'), '/home/me/.claude/plugins/data/commonhold-test-market');
+  assert.equal(resolveDataDir({}, '/home/me', 'linux', POSIX_ROOT), '/home/me/.claude/plugins/data/commonhold-test-market', 'the fourth argument');
+  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: WIN_ROOT }, 'C:\\Users\\Me', 'win32'), 'C:\\Users\\Me\\.claude\\plugins\\data\\commonhold-test-market');
+  assert.equal(resolveDataDir({ claude_plugin_root: WIN_ROOT }, 'C:\\Users\\Me', 'win32'), 'C:\\Users\\Me\\.claude\\plugins\\data\\commonhold-test-market', 'any case on win32');
+  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: POSIX_ROOT, CLAUDE_CONFIG_DIR: '/cfg' }, '/home/me', 'linux'), '/cfg/plugins/data/commonhold-test-market');
+  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: POSIX_ROOT, CLAUDE_CONFIG_DIR: 'cfg' }, '/home/me', 'linux'), '/home/me/.claude/plugins/data/commonhold-test-market');
   // P5-PF-3: a set, non-empty, relative CLAUDE_PLUGIN_DATA fails closed (8a's landed answer); an empty value counts as unset.
   assert.equal(resolveDataDir({ CLAUDE_PLUGIN_DATA: 'd', CLAUDE_PLUGIN_ROOT: POSIX_ROOT }, '/home/me', 'linux'), null);
-  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_DATA: '', CLAUDE_PLUGIN_ROOT: POSIX_ROOT }, '/home/me', 'linux'), '/home/me/.claude/plugins/data/cowork-sync-test-market');
+  assert.equal(resolveDataDir({ CLAUDE_PLUGIN_DATA: '', CLAUDE_PLUGIN_ROOT: POSIX_ROOT }, '/home/me', 'linux'), '/home/me/.claude/plugins/data/commonhold-test-market');
   // A plugin root of any other shape: null (fail closed, SEC-20); the argument wins over the variable; an empty variable is unset.
-  for (const root of ['/opt/cowork-sync', '/x/plugins/cache/m/p', '/x/plugins/cache/m/p/v/dist', '/x/plugin/cache/m/p/v', '/x/plugins/cached/m/p/v', 'plugins/cache/m/p/v',
+  for (const root of ['/opt/commonhold', '/x/plugins/cache/m/p', '/x/plugins/cache/m/p/v/dist', '/x/plugin/cache/m/p/v', '/x/plugins/cached/m/p/v', 'plugins/cache/m/p/v',
     '/x/plugins/cache/../p/v', '/x/plugins/cache/m/./v', '']) {
     assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: root }, '/home/me', 'linux'), root === '' ? resolveDataDir({}, '/home/me', 'linux') : null, root);
     assert.equal(resolveDataDir({ CLAUDE_PLUGIN_ROOT: POSIX_ROOT }, '/home/me', 'linux', root), null, `argument ${root}`);
@@ -73,14 +73,14 @@ test('claudeConfigDir: CLAUDE_CONFIG_DIR when set and absolute, else <home>/.cla
     assert.equal(claudeConfigDir({ CLAUDE_CONFIG_DIR: v }, 'C:\\Users\\me', 'win32'), 'C:\\Users\\me\\.claude', `ignored on win32: ${JSON.stringify(v)}`);
   }
   for (const env of [{}, { CLAUDE_CONFIG_DIR: '/cfg' }, { CLAUDE_CONFIG_DIR: 'cfg' }]) {
-    assert.equal(pluginDataDir(env, '/home/me', 'linux', POSIX_ROOT), `${claudeConfigDir(env, '/home/me', 'linux')}/plugins/data/cowork-sync-test-market`, JSON.stringify(env));
+    assert.equal(pluginDataDir(env, '/home/me', 'linux', POSIX_ROOT), `${claudeConfigDir(env, '/home/me', 'linux')}/plugins/data/commonhold-test-market`, JSON.stringify(env));
   }
 });
 
 test('pluginIdOf: <plugin>-<marketplace> of a plugin cache folder, either separator', () => {
-  assert.equal(pluginIdOf(POSIX_ROOT), 'cowork-sync-test-market');
-  assert.equal(pluginIdOf(WIN_ROOT), 'cowork-sync-test-market');
-  assert.equal(pluginIdOf('C:/Users/Me/.claude/plugins/cache/test.market/cowork-sync/0.6.0/'), 'cowork-sync-test-market', 'a trailing separator');
+  assert.equal(pluginIdOf(POSIX_ROOT), 'commonhold-test-market');
+  assert.equal(pluginIdOf(WIN_ROOT), 'commonhold-test-market');
+  assert.equal(pluginIdOf('C:/Users/Me/.claude/plugins/cache/test.market/commonhold/0.6.0/'), 'commonhold-test-market', 'a trailing separator');
   assert.equal(pluginIdOf('/x/plugins/cache/my market@2/cowork_sync+x/1'), 'cowork_sync-x-my-market-2');
   assert.equal(pluginIdOf('/x/plugins/cache/m\u{E9}/p/1'), 'p-m-', 'one - per code point');
   for (const bad of ['', '/', '/x/plugins/cache/m/p', 'cache/m/p/v', 'plugins/cache/m/p/v', 'x\\plugins\\cache\\m\\p\\v', '/x/Plugins/cache/m/p/v', '/x/plugins/CACHE/m/p/v']) assert.equal(pluginIdOf(bad), null, bad);
@@ -115,4 +115,11 @@ test('loaderLang follows user.json, then the OS locale', () => {
   assert.equal(loaderLang('en', 'ko-KR'), 'en');
   assert.equal(loaderLang(null, 'KO'), 'ko');
   assert.equal(loaderLang(null, 'kok-IN'), 'en', 'Konkani is not Korean');
+});
+
+test('pluginKeyOf: the settings key <plugin>@<marketplace> of a plugin cache folder (enabledPlugins names a plugin so, not in the data-directory form)', () => {
+  assert.equal(pluginKeyOf('/home/me/.claude/plugins/cache/commonhold/commonhold/0.2.0-preview'), 'commonhold@commonhold');
+  assert.equal(pluginKeyOf('C:\\Users\\Me\\.claude\\plugins\\cache\\test.market\\commonhold\\0.6.0'), 'commonhold@test.market', 'the marketplace as written, either separator');
+  assert.equal(pluginKeyOf('C:/Users/Me/.claude/plugins/cache/test.market/commonhold/0.6.0/'), 'commonhold@test.market', 'a trailing separator');
+  for (const bad of ['', '/', '/x/plugins/cache/m/p', 'cache/m/p/v', '/x/Plugins/cache/m/p/v', '/x/plugins/cache/../p/v']) assert.equal(pluginKeyOf(bad), null, bad);
 });

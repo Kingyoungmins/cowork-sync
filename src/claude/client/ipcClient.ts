@@ -67,15 +67,24 @@ async function sleepUntil(deadline: Deadline, at: number): Promise<void> {
  *  wireCodec. A key refusal, a missing key, no data directory (repo.dataDir '' — resolveDataDir answered null) or no socket directory returns null at
  *  once (no connect; the caller maps it to G4, S3); a connect or handshake failure is retried on a 50 ms grid (C.RETRY_SPACING_MS) until the
  *  deadline, then null. P5SEC #35: a full key check (no matching stamp) runs within the deadline's remaining time. P5SEC #36: each failed
- *  handshake (not a refused connect) is reported through d.onHandshakeFail with its reason — the caller's record of SEC-22's client side. */
+ *  handshake (not a refused connect) is reported through d.onHandshakeFail with its reason — the caller's record of SEC-22's client side.
+ *  Additive (Task 14 fix round 1): d.stamp 'write' runs the full check, unbounded, and writes the stamp (the MCP server's start, A3-6), default 'use';
+ *  d.onKeyRefused is called once when the key check refuses SEC_REFUSE_IPC_ACL, so the caller names the cause without a second read. */
 export async function openSession(repo: LiveRepo, d: {
   fs: Fs; ipc: Ipc; random: Random; platform: NodeJS.Platform; uid: number | null; acl: WinAcl; env: Readonly<Record<string, string | undefined>>;
   onHandshakeFail?: (why: HandshakeFailure) => void;
+  stamp?: 'use' | 'write';
+  onKeyRefused?: () => void;
 }, deadline: Deadline): Promise<SecureConn | null> {
   if (repo.dataDir === '') return null;
   const k = await readIpcKey(repo.dataDir, { fs: d.fs, random: d.random, platform: d.platform, uid: d.uid, acl: d.acl },
-    { stamp: 'use', remainingMs: () => deadline.remainingMs() });
-  if (!k.ok) return null;
+    // P5SEC #35 bounds a hook's full check by its deadline; the MCP server's start check ('write') is no hook and runs unbounded, as its own
+    // readIpcKey did before this option.
+    d.stamp === 'write' ? { stamp: 'write' } : { stamp: 'use', remainingMs: () => deadline.remainingMs() });
+  if (!k.ok) {
+    if (k.code === 'SEC_REFUSE_IPC_ACL') d.onKeyRefused?.();
+    return null;
+  }
   let dir: string | null = null;
   if (d.platform !== 'win32') {
     if (d.uid === null) return null;

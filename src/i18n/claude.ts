@@ -91,15 +91,15 @@ function substitute(v: unknown, type: string | undefined, channel: 'claude' | 'd
 }
 
 /** Template text from the catalogs (lang, else en); params sanitized (8a sanitize, 'deny' for G1/K2 reasons, 'claude' elsewhere) and capped
- *  by type; a template id with no catalog entry renders the code line `[cowork-sync] <ID> k=v …` (each param in UTF-16 key order, its value
+ *  by type; a template id with no catalog entry renders the code line `[commonhold] <ID> k=v …` (each param in UTF-16 key order, its value
  *  substituted as above with every whitespace character — a line break the 'claude' channel keeps included — replaced by U+00A0, so the line
- *  stays one parseable line and a teammate-supplied value can never start a forged `[cowork-sync]` line). Verify pass V-5: an unregistered id never
+ *  stays one parseable line and a teammate-supplied value can never start a forged `[commonhold]` line). Verify pass V-5: an unregistered id never
  *  throws. A1-13 (P5-EC-5): a registered template whose placeholder has no param throws TypeError in a test build and renders it empty otherwise. */
 export function renderClaude(templateId: string, params: Params, lang: ClaudeLang, channel: 'claude' | 'deny' = 'claude'): string {
   const e = registry.get(lang)?.get(templateId) ?? registry.get('en')?.get(templateId);
   if (e === undefined) {
     const keys = Object.keys(params).sort();
-    return `[cowork-sync] ${templateId}` + keys.map((k) => ` ${k}=${substitute(own(params, k), undefined, channel).replace(WHITESPACE, NBSP)}`).join('');
+    return `[commonhold] ${templateId}` + keys.map((k) => ` ${k}=${substitute(own(params, k), undefined, channel).replace(WHITESPACE, NBSP)}`).join('');
   }
   return e.text.replace(PLACEHOLDER, (_m, name: string) => {
     if (TEST_BUILD && !Object.prototype.hasOwnProperty.call(params, name)) throw new TypeError(`renderClaude: ${templateId} has no param ${name}`);

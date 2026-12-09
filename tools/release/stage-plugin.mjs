@@ -35,5 +35,5 @@ if (b.status !== 0) fail(`the build failed (exit ${b.status})`);
 for (const f of ['LICENSE.md', 'README.md']) copyFileSync(join(repoRoot, f), join(plugin, f));
 
 const v = spawnSync(process.execPath, [join(plugin, 'dist', 'cli.js'), '--version'], { encoding: 'utf8' });
-if (v.status !== 0 || v.stdout !== `cowork-sync cli ${pkg.version}\n`) fail(`plugin/dist/cli.js --version printed ${JSON.stringify(v.stdout)} (exit ${v.status})`);
-process.stdout.write(`stage-plugin: plugin/ holds cowork-sync ${pkg.version} (dist/, LICENSE.md, README.md)\n`);
+if (v.status !== 0 || v.stdout !== `commonhold cli ${pkg.version}\n`) fail(`plugin/dist/cli.js --version printed ${JSON.stringify(v.stdout)} (exit ${v.status})`);
+process.stdout.write(`stage-plugin: plugin/ holds commonhold ${pkg.version} (dist/, LICENSE.md, README.md)\n`);

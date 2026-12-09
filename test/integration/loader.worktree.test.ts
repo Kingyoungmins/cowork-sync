@@ -23,7 +23,7 @@ after(async () => {
   await r?.cleanup();
 });
 
-const DENY = '[cowork-sync] WORKTREE_DENY';
+const DENY = '[commonhold] WORKTREE_DENY';
 const agent = (input: Record<string, unknown>) => runLoader('PreToolUse', preToolJson('Agent', r.dir, { input }), { dist, cwd: r.dir, env: r.env });
 const put = (dir: string, file: string, from = file): void => {
   mkdirSync(dir, { recursive: true });

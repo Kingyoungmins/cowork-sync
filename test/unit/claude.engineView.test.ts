@@ -199,6 +199,30 @@ test('untracked runs the listing command (excluded from the 0-git-call list) and
   for (const path of list) assert.ok(!path.startsWith('/') && !path.includes('\\'));
 });
 
+test('scopeOf a new path (in neither A nor TIP) answers D6 from memory, never a throw (new-file Write fix, 03-data D6, 06 §3.5.2 row 5)', () => {
+  // The SIM seats smoke denied every Write to a new file: row 5's scopeOf ran D5 (scopeOfTracked) over a path whose attributes no
+  // iteration had requested, and the throw ("attributes of … were not requested") failed the gate closed (G4).
+  const p = fx.peers[1]!;
+  const gitBefore = gitCallsOf(p).length;
+  const fsBefore = p.fs.calls.length;
+  assert.equal(view.A().has('seat/p1-s1.txt'), false, 'the path is new');
+  // Fix round 1 (contract change, review of f9486736): a new path no snapshot listing has named yet may be ignored and its attributes are
+  // not known, so it is pending (not LIVE) until a tick lists and admits it; it was LIVE in round 0, which let an ignored file be claimed.
+  const PENDING = { cls: 'NOT_ADMITTED', reason: null, pending: true };
+  assert.deepEqual(view.scopeOf('seat/p1-s1.txt'), PENDING, 'an admissible new name, parent dir absent: pending');
+  assert.deepEqual(view.scopeOf('src/new.ts'), PENDING, 'an admissible new name, parent dir present: pending');
+  assert.deepEqual(view.scopeOf('.env'), { cls: 'NOT_ADMITTED', reason: 'secret-like' }, 'D6 2.3');
+  assert.deepEqual(view.scopeOf('src/x.swp'), { cls: 'NOT_ADMITTED', reason: 'temp' }, 'D6 2.2');
+  assert.deepEqual(view.scopeOf('sub/.gitignore'), { cls: 'NOT_ADMITTED', reason: 'save-only' }, 'D6 2.5');
+  assert.deepEqual(view.scopeOf('.claude/worktrees/w/a.ts'), { cls: 'NOT_ADMITTED', reason: 'nested-repo' }, 'D6 2.1');
+  assert.deepEqual(view.scopeOf('NUL.txt'), { cls: 'NOT_ADMITTED', reason: 'portability' }, 'D6 2.6 (the gate leaves it to row 6)');
+  assert.deepEqual(view.scopeOf('big.txt', 1_048_577), { cls: 'NOT_ADMITTED', reason: 'too-large' }, 'D6 2.7 by the size the caller gives');
+  assert.deepEqual(view.scopeOf('big.txt', 1_048_576), PENDING, 'the cap itself passes the size rule (then pending, never listed)');
+  assert.deepEqual(view.scopeOf('src/a.ts', 2 * 1_048_576), { cls: 'LIVE', reason: null }, 'a tracked path keeps D5 (no new-file cap)');
+  assert.equal(p.fs.calls.length, fsBefore, '0 file reads');
+  assert.equal(gitCallsOf(p).length, gitBefore, '0 git calls');
+});
+
 test('teardown', async () => {
   await fx.cleanup();
 });

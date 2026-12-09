@@ -51,8 +51,8 @@ function fake(o: { slash?: boolean; repo?: boolean; remotes?: string; branch?: s
   return { env, out, err, launches };
 }
 
-test('commandPrefix: /cowork-sync:cowork in a slash command, else node with the absolute cli.js quoted for the terminal', () => {
-  assert.equal(commandPrefix(true, '/p', 'linux'), '/cowork-sync:cowork');
+test('commandPrefix: /commonhold:cowork in a slash command, else node with the absolute cli.js quoted for the terminal', () => {
+  assert.equal(commandPrefix(true, '/p', 'linux'), '/commonhold:cowork');
   assert.equal(commandPrefix(false, '/home/a b/p', 'linux'), 'node "/home/a b/p/dist/cli.js"');
   assert.equal(commandPrefix(false, 'C:\\Users\\a\\p\\', 'win32'), 'node "C:\\Users\\a\\p\\dist\\cli.js"');
 });
@@ -81,21 +81,21 @@ test('help: bare cli.js prints it on stderr and nothing on stdout (nothing at al
   const bareSlash = fake({ slash: true });
   assert.equal(await runCowork([], bareSlash.env), 0);
   assert.deepEqual(bareSlash.out, [], 'bare cli.js keeps stdout empty in a slash command too');
-  assert.match(bareSlash.err.join('\n'), /\/cowork-sync:cowork start/);
+  assert.match(bareSlash.err.join('\n'), /\/commonhold:cowork start/);
   const help = fake({ slash: true });
   assert.equal(await runCowork(['help'], help.env), 0);
-  assert.match(help.out.join('\n'), /cowork-sync 0\.1\.0-preview: .*\n {2}\/cowork-sync:cowork start/);
+  assert.match(help.out.join('\n'), /commonhold 0\.2\.0-preview: .*\n {2}\/commonhold:cowork start/);
 });
 
 test('usage errors: exit 2 on stderr in a terminal; exit 0 on stdout in a slash command', async () => {
   const t = fake();
   assert.equal(await runCowork(['start', '--publish=maybe'], t.env), 2);
   assert.deepEqual(t.out, []);
-  assert.equal(t.err.join('\n'), 'cowork-sync: --publish is all or none [RF_COWORK_USAGE]\nnext: node "/plug/dist/cli.js" help');
+  assert.equal(t.err.join('\n'), 'commonhold: --publish is all or none [RF_COWORK_USAGE]\nnext: node "/plug/dist/cli.js" help');
   const s = fake({ slash: true });
   assert.equal(await runCowork(['frobnicate'], s.env), 0);
   assert.deepEqual(s.err, []);
-  assert.equal(s.out.join('\n'), 'cowork-sync: unknown command "frobnicate" [RF_COWORK_USAGE]\nnext: /cowork-sync:cowork help');
+  assert.equal(s.out.join('\n'), 'commonhold: unknown command "frobnicate" [RF_COWORK_USAGE]\nnext: /commonhold:cowork help');
 });
 
 test('outside a work tree, without a remote, or with HEAD off a branch: refused before anything starts', async () => {
@@ -118,12 +118,12 @@ test('start: launches dist/daemon.js run in the clone\'s top folder and reports 
   const l = ok.launches[0]!;
   assert.deepEqual([l.execPath, l.daemonJs, l.cwd, l.timeoutMs], ['/node', '/plug/dist/daemon.js', TOP, 90_000]);
   assert.deepEqual(l.argv, ['run', '--repo', TOP, '--branch', 'main', '--publish=all', '--name', 'Ann']);
-  assert.equal(ok.out.join('\n'), 'cowork-sync: sync started on main (genesis); the daemon keeps running in the background.\nnext: node "/plug/dist/cli.js" status');
+  assert.equal(ok.out.join('\n'), 'commonhold: sync started on main (genesis); the daemon keeps running in the background.\nnext: node "/plug/dist/cli.js" status');
 
   const refused = fake({ outcome: { kind: 'exited', code: 1, lines: ['START_HEAD_BEHIND {}', 'next: git pull --ff-only, then: node dist/daemon.js run --repo /repo --branch dev'] } });
   assert.equal(await runCowork(['start', '--branch', 'dev'], refused.env), 1);
   assert.deepEqual(refused.err, [
-    'cowork-sync: the daemon did not start; it said:', 'START_HEAD_BEHIND {}', 'next: git pull --ff-only, then: node "/plug/dist/cli.js" start --branch "dev"',
+    'commonhold: the daemon did not start; it said:', 'START_HEAD_BEHIND {}', 'next: git pull --ff-only, then: node "/plug/dist/cli.js" start --branch "dev"',
   ]);
 
   const crashed = fake({ outcome: { kind: 'exited', code: 2, lines: [] } });
@@ -144,5 +144,5 @@ test('start with a live daemon already holding the lock reports it and launches 
   const f = fake({ files: { '/repo/.git/cowork/daemon.lock': lock } });
   assert.equal(await runCowork(['start'], f.env), 0);
   assert.deepEqual(f.launches, []);
-  assert.equal(f.out[0], 'cowork-sync: sync already runs in this clone.');
+  assert.equal(f.out[0], 'commonhold: sync already runs in this clone.');
 });

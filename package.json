@@ -1,5 +1,5 @@
 {
-  "name": "cowork-sync",
+  "name": "commonhold",
   "version": "0.2.0-preview",
   "private": true,
   "description": "Real-time code sync between Claude Code sessions on different PCs, over a shared git remote.",
@@ -23,6 +23,8 @@
     "sim:seeds": "tsx tools/sim/run-seeds.ts",
     "sim:exit": "tsx tools/sim/run-seeds.ts --profile edits --seeds 1000 --parallel 8",
     "sim:exit:holds": "tsx tools/sim/run-seeds.ts --profile holds --seeds 1000 --parallel 8",
+    "sim:exit:seats": "tsx tools/sim/run-seeds.ts --profile seats --seeds 1000 --parallel 8",
+    "test:fakehost": "node tools/test/run-tests.mjs test/fakehost",
     "real:two-clone": "tsx tools/real/two-clone.ts",
     "real:cleanup": "tsx tools/real/cleanup.ts"
   },

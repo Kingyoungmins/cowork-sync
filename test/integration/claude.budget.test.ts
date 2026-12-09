@@ -114,7 +114,7 @@ test('a deny in PULL_MODE renders the T1R form (≤ 300) and charges only the re
     const d: ReplyDraft = { carrier: 'none', items: [], deny: { code: 'HELDREG', params: { path: 'src/a.ts', rid: 'r-1' }, form: 'T1' }, block: null, done: false };
     const rep = finishReply(r, d, ctx);
     assert.equal(rep.decision, 'deny');
-    assert.ok(rep.text.startsWith('[cowork-sync] HELDREG'), `the reason's code line: ${JSON.stringify(rep.text)}`);
+    assert.ok(rep.text.startsWith('[commonhold] HELDREG'), `the reason's code line: ${JSON.stringify(rep.text)}`);
     assert.ok(rep.text.length <= C.CAPS.T1R, `the T1R form: ${rep.text.length}`);
     assert.equal(rep.events.length, 0, 'a deny carries no store events');
     assert.equal(ctx.meter.usage(S1).injected - before, rep.text.length, 'the reason line is the charged text');

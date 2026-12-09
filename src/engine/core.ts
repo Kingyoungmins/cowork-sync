@@ -31,7 +31,7 @@ import { AttrCache, type AttrSnapshot, type PathAttrs } from '../data/attrs.js';
 import { hashRouteB, isFilterFailure } from '../data/blobRoutes.js';
 import { DEFAULT_TEAM_CONFIG, readTeamConfig, type TeamConfig } from '../data/config.js';
 import { discoverFilters, type FilterSet } from '../data/filters.js';
-import { collisionKey, portable, scopeOfTracked, type PortRule, type Scope, type ScopeClass, type ScopeInputs } from '../data/scope.js';
+import { admitNew, collisionKey, portable, scopeOfTracked, type PortRule, type Scope, type ScopeClass, type ScopeInputs } from '../data/scope.js';
 import { enc } from '../git/enc.js';
 import type { GitIdentity } from '../git/flags.js';
 import { ABSENT, isOid, type Oid, type OidOrAbsent } from '../git/oid.js';
@@ -1137,9 +1137,55 @@ function scopeNow(core: EngineCore, int: Internals): (p: string) => Scope {
 
 /** Plan 5 Task 5 phase 2 (engineView.ts; additive over core.ts): the D5 scope of a path of A or TIP from the newest
  *  prepared iteration when its attribute base still matches, else the start-time one — the same factory the loop's
- *  checks read (scopeNow), memory only, never a check-attr or a git call. */
-export function engineScope(core: EngineCore): (p: string) => Scope {
-  return scopeNow(core, inner(core));
+ *  checks read (scopeNow), memory only, never a check-attr or a git call.
+ *
+ *  New-file fix (2026-12-09): a path in neither A nor TIP is a new path, and 03-data sends it to D6, not D5. Running D5 on it
+ *  read attributes no iteration had requested, so the call threw and every Write of a new file failed the gate closed (G4).
+ *  A new path now gets D6 (admitNew) from memory, in this order:
+ *  1. The rows memory decides: the name rules (nested repo, temp, secret-like, quarantine, sync.exclude and include, `.gitignore`,
+ *     portability rules 1–3 against no other path, like EngineView.portability), the size rule over the larger of `newSize` (the
+ *     caller's size of the bytes about to be written or on disk) and the stat cache's, and the attribute rows over the attributes
+ *     this iteration requested for the path. A refusal there is the answer.
+ *  2. The last snapshot tick's own D6 refusal of the path (the attribute rows, an lstat symlink, the size on disk).
+ *  3. Fix round 1 (review of f9486736): the rows memory cannot decide, the ignore rules (D6 step 1) and the attributes of a path no
+ *     iteration requested, are known only once a tick admitted the path (Snapshot.admittedNew: in the private index, or listed by
+ *     `ls-files -o --exclude-standard` and not refused or left unread). Until then the path is PENDING: not LIVE, reason null and
+ *     `pending`. It takes no claim, no not-shared note and no record anywhere (gate row 5, Post, TXN close, MCP), and an ignored
+ *     path stays PENDING for good, since no listing ever names it. Round 0 classed it LIVE, which let a gitignored file be claimed
+ *     and enter a PIN record.
+ *  4. LOCAL_ONLY when a local_only record covers it (D6 step 3), else LIVE.
+ *  Before the first state (no A in memory) the D5 path, and its throw for attributes never requested, stays: whether the path is
+ *  new is then unknown, and the gate fails closed (G4). */
+export function engineScope(core: EngineCore): (p: string, newSize?: number) => EngineScope {
+  const int = inner(core);
+  const tracked = scopeNow(core, int);
+  return (p: string, newSize?: number): EngineScope => {
+    if (int.aMap === null || int.aMap.has(p) || int.tipMap?.has(p) === true) return tracked(p);
+    return newPathScope(core, int, p, newSize ?? 0);
+  };
+}
+
+/** No attribute set: the attribute rows of D6 for a new path whose attributes no iteration requested (engineScope). */
+const NO_ATTRS: PathAttrs = Object.freeze({ filter: null, merge: null, text: null, binary: false, eol: null, generated: false, coworkOff: false, workingTreeEncoding: null });
+
+/** engineScope's answer: a Scope, `pending` for a new path no tick has admitted yet (its ignore status and attributes unknown). */
+export type EngineScope = Scope & { pending?: true };
+/** A new path no tick has admitted: not LIVE, no reason yet (engineScope step 3). */
+const PENDING: EngineScope = Object.freeze({ cls: 'NOT_ADMITTED', reason: null, pending: true });
+
+/** engineScope's D6 for a new path (memory only). */
+function newPathScope(core: EngineCore, int: Internals, p: string, newSize: number): EngineScope {
+  const base = int.attrBase;
+  const attrs: AttrSnapshot = { epochBase: (base ?? '') as Oid, get: (q: string): PathAttrs => int.attrMap.get(q) ?? NO_ATTRS };
+  const inp: ScopeInputs = { attrs, config: core.config, mergeDrivers: int.mergeDrivers, localOnlyPaths: NO_PATHS, hooksPathDir: int.hooksPathDir };
+  const st = core.statCache.get(p)?.stat ?? null;
+  const s = admitNew(p, Math.max(newSize, st?.size ?? 0), st?.isSymbolicLink ?? false, NO_PATHS, inp);
+  if (s.cls !== 'LIVE') return s;
+  const refused = core.snapshot.flowView().notAdmitted.get(p);
+  if (refused !== undefined) return { cls: 'NOT_ADMITTED', reason: refused };
+  if (!core.snapshot.admittedNew(p)) return PENDING;
+  const localOnly = localOnlyScope(core);
+  return localOnly.paths.has(p) ? { cls: 'LOCAL_ONLY', reason: localOnly.reason(p) } : s;
 }
 
 /**
